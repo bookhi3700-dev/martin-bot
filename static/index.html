@@ -137,6 +137,10 @@ td{border-bottom-color:var(--line2)}
 table.gcells th,table.gcells td{padding-left:4px;padding-right:4px}
 table.gcells th:first-child,table.gcells td:first-child{padding-left:8px;padding-right:12px;width:1%}
 @media (max-width:600px){ table.gcells th,table.gcells td{padding-left:3px;padding-right:3px} table.gcells th:first-child,table.gcells td:first-child{padding-left:6px;padding-right:10px} }
+/* 매수가|매도가, 보유 수량|매수 금액 사이 옅은 구분선 + 살짝 띄움 */
+table.gcells th:nth-child(2),table.gcells td:nth-child(2):not([colspan]),table.gcells th:nth-child(5),table.gcells td:nth-child(5){padding-right:9px}
+table.gcells th:nth-child(3),table.gcells td:nth-child(3),table.gcells th:nth-child(6),table.gcells td:nth-child(6){padding-left:9px;border-left:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+table.gcells tr.cur td{border-left:none}
 fieldset{padding:0;overflow:hidden;border-radius:12px;margin:0 0 14px}
 legend{float:left;width:100%;margin:0;padding:10px 16px;font-size:13px;font-weight:700;color:var(--dom);
   background:color-mix(in srgb,var(--dom) 8%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--dom) 18%,var(--line))}
