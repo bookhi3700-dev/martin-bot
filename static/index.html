@@ -133,6 +133,11 @@ th{background:var(--chip);font-weight:600;color:var(--ink2)}
 thead th:first-child{border-top-left-radius:8px} thead th:last-child{border-top-right-radius:8px}
 tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--chip) 55%,transparent)}
 td{border-bottom-color:var(--line2)}
+/* Grid 격자표: 행 높이·칸 폭을 좁혀 한 화면에 더 많이 */
+table.gcells th,table.gcells td{padding:3px 6px;font-size:12.5px;line-height:1.35}
+table.gcells th{font-size:11.5px}
+table.gcells .pill{padding:1px 6px;font-size:11px}
+@media (max-width:600px){ table.gcells th,table.gcells td{padding:2px 5px;font-size:12px} }
 fieldset{padding:0;overflow:hidden;border-radius:12px;margin:0 0 14px}
 legend{float:left;width:100%;margin:0;padding:10px 16px;font-size:13px;font-weight:700;color:var(--dom);
   background:color-mix(in srgb,var(--dom) 8%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--dom) 18%,var(--line))}
@@ -1279,7 +1284,7 @@ function gCoinCard(c, s) {
       <div><span class="k">매수 대기 주문</span><span class="v">${won(t.buy_orders_krw)} <small>${cells.filter(x => x.st === 'buy').length}개${c.max_buy_orders ? ` / 최대 ${c.max_buy_orders}개` : ''} · 예산 ${won(t.budget)}</small></span></div>
     </div>
     ${cells.length ? `<details data-gc="${esc(c.sid)}"><summary>격자 ${cells.length}칸 보기</summary>
-      <div class="tablewrap"><table><thead><tr><th>칸</th><th>매수가</th><th>매도가</th><th>상태</th><th>보유 수량</th><th>매수 금액</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>` : ''}
+      <div class="tablewrap"><table class="gcells"><thead><tr><th>칸</th><th>매수가</th><th>매도가</th><th>상태</th><th>보유 수량</th><th>매수 금액</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>` : ''}
     ${canClear ? `<p class="clearrow"><span class="hint">정리:</span> <button class="danger small" data-gclear="sell" data-coin="${esc(c.sid)}">보유분 시장가 매도 후 비우기</button>
       <button class="small" data-gclear="forget" data-coin="${esc(c.sid)}">기록만 비우기</button></p>` : ''}
   </div>`;
