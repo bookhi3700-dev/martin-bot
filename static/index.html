@@ -299,7 +299,7 @@ nav .grp.h{--c:var(--home)}
     <div id="coinEditors"></div>
     <div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="hint">코인 추가</span>
-      <select id="addCoinSel" class="auto"><option>BTC</option><option>ETH</option><option>XRP</option><option>SOL</option><option value="_">직접 입력…</option></select>
+      <select id="addCoinSel" class="auto"><option>BTC</option><option>ETH</option><option>XRP</option><option>SOL</option><option>USDT</option><option value="_">직접 입력…</option></select>
       <input id="addCoinTxt" class="hidden" placeholder="예: DOGE" style="width:110px">
       <button type="button" id="btnAddCoin">추가</button>
     </div>
@@ -420,7 +420,7 @@ nav .grp.h{--c:var(--home)}
       <div id="gEditors"></div>
       <div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="hint">코인 추가</span>
-        <select id="gAddSel" class="auto"><option>BTC</option><option>ETH</option><option>XRP</option><option>SOL</option><option value="_">직접 입력…</option></select>
+        <select id="gAddSel" class="auto"><option>BTC</option><option>ETH</option><option>XRP</option><option>SOL</option><option>USDT</option><option value="_">직접 입력…</option></select>
         <input id="gAddTxt" class="hidden" placeholder="예: DOGE" style="width:110px">
         <button type="button" id="gAddBtn">추가</button>
       </div>
@@ -532,7 +532,7 @@ const COIN_FIELDS = [
   ['stop_loss_enabled', '손절 사용', 'check', '최대 단계까지 산 뒤에만 작동'],
   ['stop_loss_pct', '손절 기준 (%)', 'number', '평단가 대비 이만큼 떨어지면 전량 매도', 0.1],
 ];
-const COIN_COLORS = {BTC: '#f2901c', ETH: '#6b7fe3', XRP: '#1f9fc4', SOL: '#9b4dff'};
+const COIN_COLORS = {BTC: '#f2901c', ETH: '#6b7fe3', XRP: '#1f9fc4', SOL: '#9b4dff', USDT: '#26a17b'};
 const EXTRA_COLORS = ['#d6477b', '#2e9d6a', '#c28a12', '#4f63c9', '#c2553a', '#2a8f8f'];
 function coinColor(name) {
   if (COIN_COLORS[name]) return COIN_COLORS[name];
