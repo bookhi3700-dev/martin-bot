@@ -10,6 +10,7 @@ from datetime import datetime
 
 import requests
 
+import monthly
 from exchanges import make_exchange, ExchangeError, OrderUnconfirmed
 from strategy import (GLOBAL_DEFAULTS, COIN_DEFAULTS, Position, Action, decide, apply_buy, close_position,
                       update_trailing, next_buy_trigger, take_profit_price, trailing_stop_price,
@@ -98,7 +99,7 @@ class Slot:
     def __init__(self, bot, coin):
         self.bot, self.coin = bot, coin
         self.pos = Position()
-        self.stats = {"cycles": 0, "realized": 0, "history": []}
+        self.stats = {"cycles": 0, "realized": 0, "history": [], "monthly": {}}
         self.paused = ""          # 사유가 있으면 일시정지 (미확인 주문 등)
         self.last_price = None
         self.budget_blocked = False
@@ -118,13 +119,15 @@ class Slot:
         return os.path.join(DATA_DIR, f"state_{self.key}.json")
 
     def load(self):
-        self.pos, self.stats, self.paused = Position(), {"cycles": 0, "realized": 0, "history": []}, ""
+        self.pos, self.stats, self.paused = Position(), {"cycles": 0, "realized": 0, "history": [], "monthly": {}}, ""
         if os.path.exists(self.path()):
             with open(self.path(), encoding="utf-8") as f:
                 d = json.load(f)
             self.pos = Position.from_dict(d.get("position"))
             self.stats.update(d.get("stats", {}))
             self.paused = d.get("paused", "")
+            if "monthly" not in self.stats:   # 예전 버전 상태 파일 → 남은 기록으로 월별 합계 채움
+                self.stats["monthly"] = monthly.from_history(self.stats.get("history"), "ended_at")
 
     def save(self):
         tmp = self.path() + ".tmp"
@@ -400,6 +403,7 @@ class Bot:
                 res.update(ended_at=now(), reason=act.reason, sell_price=fill["price"])
                 slot.stats["cycles"] += 1
                 slot.stats["realized"] += res["profit"]
+                monthly.add(slot.stats, res["profit"], res["ended_at"])
                 slot.stats["history"] = ([res] + slot.stats["history"])[:200]
                 slot.save()
             self.log(f"🔴 {slot.coin} {act.reason}: {res['steps']}단계 사이클 종료, 손익 {res['profit']:+,}원 "
@@ -458,11 +462,12 @@ class Bot:
         a = self.archived()
         a["realized"] += st.get("realized", 0)
         a["cycles"] += st.get("cycles", 0)
+        a["monthly"] = monthly.merge(a.get("monthly"), st.get("monthly"))
         tmp = self._archive_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(a, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self._archive_path())
-        slot.stats = {"cycles": 0, "realized": 0, "history": []}
+        slot.stats = {"cycles": 0, "realized": 0, "history": [], "monthly": {}}
         slot.save()
 
     # ---------- 현황 ----------
@@ -499,6 +504,7 @@ class Bot:
                 "total": {"cost": tot_cost, "pnl": tot_pnl,
                           "realized": sum(x["stats"]["realized"] for x in coins) + arc["realized"],
                           "cycles": sum(x["stats"]["cycles"] for x in coins) + arc["cycles"],
+                          "monthly": monthly.merge(arc.get("monthly"), *(x["stats"].get("monthly") for x in coins)),
                           "budget": self.cfg["total_budget"], "limit_action": self.cfg["total_limit_action"],
                           "max_need": sum(x["max_budget"] for x in coins if x["enabled"])},
                 "coins": coins,

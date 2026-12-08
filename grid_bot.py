@@ -22,6 +22,7 @@ from datetime import datetime
 
 import requests
 
+import monthly
 from exchanges import (exchange_class, ExchangeError, OrderUnconfirmed, OrderNotFound, Paper, floor_step)
 from grid_strategy import (GRID_GLOBAL_DEFAULTS, GRID_COIN_DEFAULTS, build_levels, new_cells, buy_window,
                            can_place_buy, validate, summary, conflict_with_martin, apply_range_mode,
@@ -199,7 +200,7 @@ class GridCoin:
     @staticmethod
     def _empty():
         return {"levels": [], "cells": [], "minfo": {}, "paused": "", "paper_orders": {},
-                "stats": {"round_trips": 0, "realized": 0.0, "fees": 0.0, "history": []}}
+                "stats": {"round_trips": 0, "realized": 0.0, "fees": 0.0, "history": [], "monthly": {}}}
 
     def _load(self):
         st = self._empty()
@@ -208,6 +209,10 @@ class GridCoin:
                 d = json.load(f)
             st.update({k: v for k, v in d.items() if k in st})
             st["stats"] = {**self._empty()["stats"], **d.get("stats", {})}
+            if "monthly" not in d.get("stats", {}):   # 예전 버전 상태 파일 → 체결 CSV(없거나 안 맞으면 남은 기록)로 채움
+                s = st["stats"]
+                csv_m = monthly.from_grid_csv(os.path.join(DATA_DIR, f"grid_trades_{self.key}.csv"), s["realized"])
+                s["monthly"] = csv_m if csv_m is not None else monthly.from_history(s["history"], "at")
         return st
 
     def reload(self):
@@ -514,6 +519,7 @@ class GridCoin:
             profit = proceeds - cost_part
             st["fees"] += fee_krw
             st["realized"] += profit
+            monthly.add(st, profit)
             self.log_trade("매도", c, o["avg"], qty, proceeds, fee_krw, profit)
             if part >= 0.999:
                 st["round_trips"] += 1
@@ -587,6 +593,7 @@ class GridCoin:
         with self.bot.lock:
             st = self.state["stats"]
             st["realized"] += profit
+            monthly.add(st, profit)
             st["fees"] += fill.get("fee", 0)
             st["history"] = ([{"at": now(), "cell": "전체", "buy": cost / vol, "sell": fill["price"],
                                "cost": round(cost), "profit": round(profit), "reason": reason}] + st["history"])[:300]
@@ -949,6 +956,7 @@ class GridBot:
         a["realized"] += st.get("realized", 0)
         a["round_trips"] += st.get("round_trips", 0)
         a["fees"] += st.get("fees", 0)
+        a["monthly"] = monthly.merge(a.get("monthly"), st.get("monthly"))
         tmp = self._archive_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(a, f, ensure_ascii=False, indent=1)
@@ -1046,6 +1054,7 @@ class GridBot:
             tot = {"realized": sum(c["stats"]["realized"] for c in coins) + sum(x["realized"] for x in past),
                    "round_trips": sum(c["stats"]["round_trips"] for c in coins) + sum(x["round_trips"] for x in past),
                    "fees": sum(c["stats"]["fees"] for c in coins) + sum(x["fees"] for x in past),
+                   "monthly": monthly.merge(*(c["stats"].get("monthly") for c in coins), *(x.get("monthly") for x in past)),
                    "unrealized": sum(c["total"]["unrealized"] or 0 for c in coins),
                    "hold_cost": sum(c["total"]["hold_cost"] for c in coins),
                    "buy_orders_krw": sum(c["total"]["buy_orders_krw"] for c in coins),
