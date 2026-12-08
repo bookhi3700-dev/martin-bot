@@ -94,6 +94,12 @@ legend{color:var(--muted);font-size:12px;padding:0 6px}
 .note{background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:8px;padding:10px 12px;color:var(--ink2);font-size:13px}
 .hidden{display:none!important}
 .chartbox{position:relative;height:340px}
+.hsum{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.hsum b{font-weight:700;font-variant-numeric:tabular-nums}
+.hsum .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
+h2.hchead{flex-wrap:wrap;row-gap:6px}
+h2.hchead .seg button{white-space:nowrap}
+@media (max-width:520px){ .hsum{width:100%;order:9;justify-content:flex-start;padding-left:12px} }
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:none;border-radius:0;background:var(--card)}
 .seg button.act{background:var(--accent);color:#fff}
@@ -248,9 +254,8 @@ nav .grp.h{--c:var(--home)}
       <div class="card hbot m" id="hMartin"></div>
       <div class="card hbot g" id="hGrid"></div>
     </div>
-    <h2>월별 실현 수익 <span class="spacer"></span><span class="seg" id="hRange"><button type="button" class="small act" data-r="12">최근 12개월</button><button type="button" class="small" data-r="all">전체</button></span></h2>
-    <div class="card"><div class="chartbox" style="height:300px"><canvas id="hChart"></canvas></div>
-      <p class="hint" id="hChartNote" style="margin:6px 0 0">막대: 그달 실현손익 (왼쪽 축) · 선: 누적 실현손익 (오른쪽 축). 막대를 누르면 Grid·Martin 금액이 보입니다.</p></div>
+    <h2 class="hchead">월별 실현 수익 <span class="spacer"></span><span id="hChartSum" class="hsum"></span><span class="seg" id="hRange"><button type="button" class="small act" data-r="12">최근 12개월</button><button type="button" class="small" data-r="all">전체</button></span></h2>
+    <div class="card"><div class="chartbox" style="height:300px"><canvas id="hChart"></canvas></div></div>
     <h2>최근 완료된 매매</h2>
     <div class="card tablewrap"><table id="hRecent"><thead><tr><th>시각</th><th>봇</th><th>코인</th><th>내용</th><th>매수</th><th>매도</th><th>수익</th></tr></thead><tbody></tbody></table></div>
   </section>
@@ -1506,10 +1511,15 @@ $('#hRange').querySelectorAll('button').forEach(b => b.onclick = () => {
   hChartKey = ''; if (mstat && gstat) hChartDraw(mstat.total, gstat.total);
 });
 const ymOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-const compact = v => {   // 막대 위 숫자: 1만 이상은 '만' 단위로 짧게
+const compact = v => {   // 막대 위 숫자: 만원 단위, 소수점 1자리 (+12.4만)
   const a = Math.abs(v), sg = v > 0 ? '+' : v < 0 ? '-' : '';
-  if (a >= 1e8) return sg + (a / 1e8).toFixed(a >= 1e9 ? 0 : 1) + '억';
-  if (a >= 1e4) return sg + (a / 1e4).toFixed(a >= 1e5 ? 0 : 1) + '만';
+  if (a >= 1e8) return sg + (a / 1e8).toFixed(2) + '억';
+  return sg + (a / 1e4).toFixed(1) + '만';
+};
+const axisWon = v => {   // 축 눈금: 20만, 2.5만, 1억 (불필요한 .0 없이)
+  const a = Math.abs(v), sg = v < 0 ? '-' : '';
+  if (a >= 1e8) return sg + +(a / 1e8).toFixed(2) + '억';
+  if (a >= 1e4) return sg + +(a / 1e4).toFixed(1) + '만';
   return sg + Math.round(a).toLocaleString('ko-KR');
 };
 const monthTotals = {   // 막대 위에 그달 합계 표시
@@ -1517,16 +1527,15 @@ const monthTotals = {   // 막대 위에 그달 합계 표시
   afterDatasetsDraw(ch, _, opt) {
     const metas = ch.data.datasets.map((d, i) => ch.getDatasetMeta(i)).filter(m => m.type === 'bar' && !m.hidden);
     if (!metas.length) return;
-    const w = metas[0].data[0] ? metas[0].data[0].width : 0;
-    if (w < 14) return;   // 막대가 너무 가늘면(전체 기간이 길 때) 숫자 생략 — 눌러서 확인
     const {ctx} = ch, y = ch.scales.y, xs = ch.scales.x;
     const gap = ch.data.labels.length > 1 ? Math.abs(xs.getPixelForValue(1) - xs.getPixelForValue(0)) : 999;
+    if (gap < 15) return;   // 막대가 너무 촘촘하면(전체 기간이 길 때) 숫자 생략 — 눌러서 확인
     ctx.save();
-    ctx.font = `600 ${gap < 40 ? 9.5 : 11}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    ctx.font = `700 ${gap < 40 ? 10.5 : 12}px system-ui, sans-serif`; ctx.textAlign = 'center';
     // 좁은 화면에서 '+3.3만' 같은 글자가 옆 막대와 겹치면 만원 단위 숫자만 표시 (색이 부호)
     const short = opt.totals.some(t => t && ctx.measureText(compact(t)).width > gap - 3);
-    const fmt = t => short ? (Math.abs(t) / 1e4).toFixed(Math.abs(t) >= 1e5 ? 0 : 1).replace(/\.0$/, '') : compact(t);
-    opt.setShort && opt.setShort(short);
+    const fmt = t => short ? (Math.abs(t) / 1e4).toFixed(1) : compact(t);
+    if (short) ctx.font = `700 ${gap < 24 ? 9 : 10}px system-ui, sans-serif`;
     ch.data.labels.forEach((_, i) => {
       const tot = opt.totals[i];
       if (!tot) return;
@@ -1534,8 +1543,8 @@ const monthTotals = {   // 막대 위에 그달 합계 표시
       metas.forEach(m => { const v = ch.data.datasets[m.index].data[i] || 0; v > 0 ? pos += v : neg += v; });
       const x = metas[0].data[i].x;
       ctx.fillStyle = tot > 0 ? opt.good : opt.bad;
-      if (tot >= 0) { ctx.textBaseline = 'bottom'; ctx.fillText(fmt(tot), x, y.getPixelForValue(pos) - 3); }
-      else { ctx.textBaseline = 'top'; ctx.fillText(fmt(tot), x, y.getPixelForValue(neg) + 3); }
+      if (tot >= 0) { ctx.textBaseline = 'bottom'; ctx.fillText(fmt(tot), x, y.getPixelForValue(pos) - 4); }
+      else { ctx.textBaseline = 'top'; ctx.fillText(fmt(tot), x, y.getPixelForValue(neg) + 4); }
     });
     ctx.restore();
   }
@@ -1561,36 +1570,52 @@ function hChartDraw(mt, gt) {
   const all = months.map(k => { const g = gm[k] || 0, m = mm[k] || 0; run += g + m; return {k, g, m, t: g + m, cum: run}; });
   const rows = hRange === 'all' ? all : all.slice(-12);
   const lab = k => { const [y, m] = k.split('-'); return (rows.length > 12 || m === '01' || k === rows[0].k ? `${y.slice(2)}.` : '') + `${+m}월`; };
-  $('#hChartNote').textContent = '막대: 그달 실현손익 (왼쪽 축) · 선: 누적 실현손익 (오른쪽 축). 막대를 누르면 Grid·Martin 금액이 보입니다.'
-    + (Math.abs(before) >= 1 ? ` 월을 알 수 없는 이전 기록 ${signed(before)}은 누적선에만 포함.` : '');
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   const mobile = box.clientWidth < 520;
-  const tick = x => compact(x).replace(/^\+/, '');
+  const tick = axisWon;
+  const cur = all[all.length - 1], fs = mobile ? 10.5 : 12;
+  H('#hChartSum').innerHTML = `<span>이번 달 <b class="${cls(cur.t)}">${signed(cur.t)}</b></span>`
+    + `<span><i class="dot" style="background:${v('--ink2')}"></i>누적 <b class="${cls(cur.cum)}">${signed(cur.cum)}</b></span>`;
+  const fade = c => rows.map(r => r.k === now ? c + 'a6' : c);   // 진행 중인 이번 달은 살짝 옅게
+  const hex = n => { const c = v(n); return /^#[0-9a-f]{6}$/i.test(c) ? c : null; };
+  const bar = (label, key, color) => ({type: 'bar', label, data: rows.map(r => r[key]), stack: 'm', yAxisID: 'y', order: 1,
+    backgroundColor: hex(color) ? fade(hex(color)) : v(color), hoverBackgroundColor: v(color),
+    maxBarThickness: 40, categoryPercentage: .72, barPercentage: .9, borderRadius: 3, borderSkipped: false});
   if (hChart) hChart.destroy();
   hChart = new Chart($('#hChart'), {
     data: {labels: rows.map(r => r.k), datasets: [
-      {type: 'line', label: '누적', data: rows.map(r => r.cum), yAxisID: 'y2', borderColor: v('--ink2'), backgroundColor: v('--ink2'),
-       borderWidth: 2, pointRadius: rows.length > 24 ? 0 : 2.5, pointHoverRadius: 4, tension: 0, order: 0},
-      {type: 'bar', label: 'Grid', pointStyle: 'rect', data: rows.map(r => r.g), backgroundColor: v('--grid'), stack: 'm', yAxisID: 'y', order: 1, maxBarThickness: 44, borderRadius: 2},
-      {type: 'bar', label: 'Martin', pointStyle: 'rect', data: rows.map(r => r.m), backgroundColor: v('--martin'), stack: 'm', yAxisID: 'y', order: 1, maxBarThickness: 44, borderRadius: 2},
+      {type: 'line', label: '누적', data: rows.map(r => r.cum), yAxisID: 'y2', order: 0, tension: .25,
+       borderColor: v('--ink2'), borderWidth: 2, backgroundColor: v('--card'),
+       pointRadius: rows.length > 24 ? 0 : 3, pointBorderWidth: 2, pointBorderColor: v('--ink2'),
+       pointHoverRadius: 5, pointHoverBackgroundColor: v('--ink2')},
+      bar('Grid', 'g', '--grid'),
+      bar('Martin', 'm', '--martin'),
     ]},
     options: {maintainAspectRatio: false, animation: false, interaction: {mode: 'index', intersect: false},
-      layout: {padding: {top: 18}},
+      layout: {padding: {top: 0, left: 2, right: 2}},
       scales: {
-        x: {stacked: true, ticks: {color: v('--muted'), maxRotation: 0, autoSkip: true, autoSkipPadding: 6, font: {size: mobile ? 10 : 12},
-              callback: val => lab(rows[val].k)}, grid: {display: false}},
-        y: {stacked: true, position: 'left', grace: '12%', title: {display: !mobile, text: '월 손익', color: v('--muted')},
-            ticks: {color: v('--muted'), maxTicksLimit: 6, font: {size: mobile ? 10 : 12}, callback: tick},
-            grid: {color: c => c.tick.value === 0 ? v('--ink2') : v('--line'), lineWidth: c => c.tick.value === 0 ? 1.2 : 1}},
-        y2: {position: 'right', grace: '8%', title: {display: !mobile, text: '누적', color: v('--muted')},
-             ticks: {color: v('--ink2'), maxTicksLimit: 6, font: {size: mobile ? 10 : 12}, callback: tick}, grid: {display: false}}},
-      plugins: {legend: {reverse: true, labels: {color: v('--ink2'), boxWidth: 12, usePointStyle: true, font: {size: mobile ? 11 : 12}}},
-        monthTotals: {totals: rows.map(r => r.t), good: v('--good'), bad: v('--bad'),
-          setShort: on => { const n = $('#hChartNote'); if (n && on && !n.textContent.startsWith('막대 위 숫자')) n.textContent = '막대 위 숫자는 만원 단위. ' + n.textContent; }},
-        tooltip: {itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: {
+        x: {stacked: true, border: {display: false}, grid: {display: false},
+            ticks: {color: v('--muted'), maxRotation: 0, autoSkip: true, autoSkipPadding: 8, padding: 4, font: {size: fs},
+                    callback: val => lab(rows[val].k)}},
+        y: {stacked: true, position: 'left', grace: '14%', border: {display: false},
+            ticks: {color: v('--muted'), maxTicksLimit: 6, padding: 6, font: {size: fs}, callback: tick},
+            grid: {drawTicks: false, color: c => c.tick.value === 0 ? v('--muted') : v('--line2') || v('--line'),
+                   lineWidth: c => c.tick.value === 0 ? 1.2 : 1}},
+        y2: {position: 'right', grace: '10%', border: {display: false}, grid: {display: false},
+             ticks: {color: v('--ink2'), maxTicksLimit: 6, padding: 6, font: {size: fs}, callback: tick}}},
+      plugins: {
+        legend: {position: 'top', align: 'start', labels: {color: v('--ink2'), usePointStyle: true, pointStyle: 'rectRounded',
+                 boxWidth: 10, boxHeight: 10, padding: 14, font: {size: fs, weight: '600'},
+                 filter: it => it.text !== '누적', sort: (a, b) => a.datasetIndex - b.datasetIndex}},
+        monthTotals: {totals: rows.map(r => r.t), good: v('--good'), bad: v('--bad')},
+        tooltip: {backgroundColor: v('--card'), titleColor: v('--ink'), bodyColor: v('--ink2'), footerColor: v('--ink'),
+          borderColor: v('--line'), borderWidth: 1, padding: 10, cornerRadius: 8, boxPadding: 5, usePointStyle: true,
+          titleFont: {size: 13, weight: '700'}, bodyFont: {size: 12.5}, footerFont: {size: 12.5, weight: '700'},
+          itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: {
           title: it => { const [y, m] = rows[it[0].dataIndex].k.split('-'); return `${y}년 ${+m}월${rows[it[0].dataIndex].k === now ? ' (진행 중)' : ''}`; },
-          label: c => `${c.dataset.label} ${signed(c.parsed.y)}`,
-          afterBody: it => `월 합계 ${signed(rows[it[0].dataIndex].t)}`}}}},
+          label: c => `${c.dataset.label}  ${signed(c.parsed.y)}`,
+          labelPointStyle: c => ({pointStyle: c.dataset.type === 'line' ? 'line' : 'rectRounded', rotation: 0}),
+          footer: it => `월 합계  ${signed(rows[it[0].dataIndex].t)}`}}}},
     plugins: [monthTotals]
   });
 }
