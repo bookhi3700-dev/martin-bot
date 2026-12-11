@@ -53,6 +53,19 @@ class OrderNotFound(ExchangeError):
     """거래소에 해당 주문이 없음 (주문이 접수되지 않았거나 ID가 틀림)"""
 
 
+class ServerError(ExchangeError):
+    """거래소 서버 쪽 오류(HTTP 5xx, 점검 화면 등 알아볼 수 없는 응답).
+    주문을 보낼 때 이 오류가 나면 실제로는 주문이 들어갔을 수 있으므로 '실패'가 아니라 '확인 필요'로 다룹니다."""
+
+
+def _server_trouble(r):
+    return r.status_code >= 500
+
+
+def _why(e):
+    return str(e)[:120] if isinstance(e, ServerError) else type(e).__name__
+
+
 # ---- 같은 계좌를 쓰는 봇(마틴·그리드)끼리 주문 순서를 맞추는 잠금 + 호출 간격 ----
 _GUARD = threading.Lock()
 _ACCOUNT_LOCKS = {}
@@ -140,7 +153,10 @@ class _JwtExchange:
         try:
             data = r.json()
         except ValueError:
-            raise ExchangeError(f"{self.name} 응답 오류 HTTP {r.status_code}: {r.text[:200]}")
+            err = ExchangeError if 400 <= r.status_code < 500 else ServerError
+            raise err(f"{self.name} 응답 오류 HTTP {r.status_code}: {r.text[:200]}")
+        if _server_trouble(r):
+            raise ServerError(f"{self.name} 서버 오류 HTTP {r.status_code}: {str(data)[:200]}")
         if r.status_code >= 400 or (isinstance(data, dict) and "error" in data):
             err = data.get("error", data) if isinstance(data, dict) else data
             if r.status_code == 404 or "not_found" in json.dumps(err, ensure_ascii=False):
@@ -226,9 +242,9 @@ class _JwtExchange:
     def _place_safe(self, market, side, **kw):
         try:
             return self._place(market, side, **kw)
-        except requests.RequestException as e:
-            # 요청이 거래소에 도달했는지 알 수 없음 (타임아웃 등)
-            raise OrderUnconfirmed(f"주문 전송 중 연결 오류({type(e).__name__}) — 주문이 들어갔는지 거래소 앱에서 확인해 주세요.")
+        except (requests.RequestException, ServerError) as e:
+            # 요청이 거래소에 도달했는지 알 수 없음 (타임아웃, 서버 오류 등)
+            raise OrderUnconfirmed(f"주문 전송 중 연결·서버 오류({_why(e)}) — 주문이 들어갔는지 거래소 앱에서 확인해 주세요.")
 
     def _settle(self, oid, market, side, before_krw, before_coin):
         """체결 결과 확인. 주문 조회 실패 시 잔고 변화로 계산."""
@@ -287,8 +303,8 @@ class _JwtExchange:
         with self.lock:
             try:
                 self._post(self._order_path, body)
-            except requests.RequestException as e:
-                raise OrderUnconfirmed(f"주문 전송 중 연결 오류({type(e).__name__})")
+            except (requests.RequestException, ServerError) as e:
+                raise OrderUnconfirmed(f"주문 전송 중 연결·서버 오류({_why(e)})")
         return cid
 
     def get_order(self, cid, market):
@@ -388,7 +404,10 @@ class Coinone(_JwtExchange):
         try:
             data = r.json()
         except ValueError:
-            raise ExchangeError(f"코인원 응답 오류 HTTP {r.status_code}: {r.text[:200]}")
+            err = ExchangeError if 400 <= r.status_code < 500 else ServerError
+            raise err(f"코인원 응답 오류 HTTP {r.status_code}: {r.text[:200]}")
+        if _server_trouble(r):
+            raise ServerError(f"코인원 서버 오류 HTTP {r.status_code}: {str(data)[:200]}")
         if r.status_code >= 400 or data.get("result") != "success":
             code, msg = str(data.get("error_code", r.status_code)), str(data.get("error_msg", data))
             low = msg.lower()
@@ -558,8 +577,8 @@ class Coinone(_JwtExchange):
         with self.lock:
             try:
                 self._private("/v2.1/order", body)
-            except requests.RequestException as e:
-                raise OrderUnconfirmed(f"주문 전송 중 연결 오류({type(e).__name__})")
+            except (requests.RequestException, ServerError) as e:
+                raise OrderUnconfirmed(f"주문 전송 중 연결·서버 오류({_why(e)})")
         return cid
 
     def get_order(self, cid, market):
