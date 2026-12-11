@@ -164,6 +164,12 @@ class PaperBook:
         return self._market_paper.market_sell(market, volume)
 
 
+def is_krw_short(e):
+    """거래소 오류가 원화 잔고 부족인지 (업비트·빗썸 insufficient, 코인원 103 lack of balance 등)"""
+    t = str(e).lower()
+    return "잔고" in t or "부족" in t or "insufficient" in t or "lack of balance" in t
+
+
 class GridCoin:
     """그리드 하나의 격자 — 상태·주문·체결 처리. sid = 그리드 이름(BTC, BTC-2 …), coin = 매매하는 코인"""
 
@@ -439,7 +445,7 @@ class GridCoin:
             with self.bot.lock:
                 c.update(st="idle", cid="", ok=False)
                 self.save()
-            if "잔고" in str(e) or "insufficient" in str(e).lower() or "부족" in str(e):
+            if is_krw_short(e):
                 self.bot.krw_short_until = time.time() + 60
                 self.bot.warn_once("krw", f"⚠ 원화 잔고가 부족해 매수 주문을 더 걸지 못했습니다 ({e}). 1분 뒤 다시 시도합니다.",
                                    notify=True)
