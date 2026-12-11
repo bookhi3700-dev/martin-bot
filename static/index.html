@@ -1312,17 +1312,18 @@ async function gRefresh() {
   const s = gstat = await api('/api/grid/status'), t = s.total;
   (s.coins || []).forEach(c => { if (c.minfo && c.minfo.tick) gTicks[c.coin] = c.minfo.tick; });
   const runCoins = s.coins.filter(c => c.enabled && !c.paused).map(c => c.sid);
-  $('#gridPill').textContent = s.stopping ? 'Grid 정지 중' : s.running ? `Grid 실행 중 · ${runCoins.join(', ')}` : 'Grid 정지';
-  $('#gridPill').className = 'pill' + (s.running || s.stopping ? ' gridp' : '');
+  $('#gridPill').textContent = s.stopping ? 'Grid 정지 중' : s.running ? `Grid 실행 중 · ${runCoins.join(', ')}` : s.crashed ? 'Grid 멈춤(오류)' : 'Grid 정지';
+  $('#gridPill').className = 'pill' + (s.running || s.stopping ? ' gridp' : s.crashed ? ' warn' : '');
   gRunning = s.running || s.stopping; updateAllBtns();
   hRender();
   if ($('#tab-grid').classList.contains('hidden')) return;
-  $('#gRunPill').textContent = s.stopping ? '주문 취소 중…' : s.running ? '실행 중' : '정지';
-  $('#gRunPill').className = 'pill' + (s.running ? ' gridp' : s.stopping ? ' warn' : '');
+  $('#gRunPill').textContent = s.stopping ? '주문 취소 중…' : s.running ? '실행 중' : s.crashed ? '멈춤(오류)' : '정지';
+  $('#gRunPill').className = 'pill' + (s.running ? ' gridp' : s.stopping || s.crashed ? ' warn' : '');
   $('#gModePill').textContent = s.mode === 'live' ? '실전' : '모의투자'; $('#gModePill').className = 'pill' + (s.mode === 'live' ? ' live' : '');
   $('#gExPill').textContent = EXN[s.exchange] || s.exchange;
   $('#gStart').disabled = s.running || s.stopping; $('#gStop').disabled = !s.running;
-  H('#gAlerts').innerHTML = s.last_error ? `<div class="alert bad">최근 오류: ${esc(s.last_error)}</div>` : '';
+  H('#gAlerts').innerHTML = (s.crashed ? `<div class="alert bad">⛔ Grid 작업이 예기치 않게 멈췄습니다 (${esc(s.crashed)}). 걸어둔 주문은 거래소에 그대로 있습니다. [시작]을 다시 눌러주세요.</div>` : '')
+    + (s.last_error ? `<div class="alert bad">최근 오류: ${esc(s.last_error)}</div>` : '');
   H('#gTotals').innerHTML = [
     ['누적 실현 수익', `<span class="${cls(t.realized)}">${signed(t.realized)}</span>`, `왕복 ${t.round_trips}회 · 수수료 ${won(t.fees)}`],
     ['지금 전량 매도 시 손익', `<span class="${cls(t.unrealized)}">${signed(t.unrealized)}</span>`, `매수 금액 ${won(t.hold_cost)}`],
@@ -1490,12 +1491,12 @@ function hRender() {
     <div class="tablewrap"><table><thead><tr><th>코인</th><th>상태</th><th>진행</th><th>평가손익</th><th>실현</th></tr></thead><tbody>${mRows || '<tr><td colspan="5" class="hint">코인 없음</td></tr>'}</tbody></table></div>`;
   const gRows = g.coins.map(c => {
     const cells = c.cells, held = cells.filter(x => x.st === 'hold' || x.st === 'sell').length;
-    const st = !c.enabled ? '꺼짐' : c.paused ? '<span class="neg">일시정지</span>' : !g.running ? '정지'
+    const st = !c.enabled ? '꺼짐' : c.paused ? '<span class="neg">일시정지</span>' : g.crashed ? '<span class="neg">멈춤(오류)</span>' : !g.running ? '정지'
       : (cells.length && c.price && !c.total.in_range ? '<span style="color:var(--warn)">범위 밖</span>' : '실행 중');
     return `<tr><td><b>${esc(c.coin)}</b></td><td>${st}</td><td>${cells.length ? `${held}/${cells.length}칸 보유` : '-'}</td>
       <td class="${cls(c.total.unrealized)}">${c.total.hold_qty ? signed(c.total.unrealized) : '-'}</td><td class="${cls(c.stats.realized)}">${signed(c.stats.realized)} <small class="hint">${c.stats.round_trips}회</small></td></tr>`;
   }).join('');
-  H('#hGrid').innerHTML = `<div class="hh"><h3>Grid</h3><span class="pill ${g.running ? 'gridp' : ''}">${g.stopping ? '정지 중' : g.running ? '실행 중' : '정지'}</span>${mode(g.mode)}<span class="pill">${EXN[g.exchange] || ''}</span>
+  H('#hGrid').innerHTML = `<div class="hh"><h3>Grid</h3><span class="pill ${g.running ? 'gridp' : g.crashed ? 'warn' : ''}">${g.stopping ? '정지 중' : g.running ? '실행 중' : g.crashed ? '멈춤(오류)' : '정지'}</span>${mode(g.mode)}<span class="pill">${EXN[g.exchange] || ''}</span>
       <span class="spacer"></span><button class="small" data-go="grid">현황 보기</button></div>
     <div class="mini">
       <div><span class="k">누적 실현</span><span class="v ${cls(gt.realized)}">${signed(gt.realized)} <small>${gt.round_trips}회 왕복</small></span></div>

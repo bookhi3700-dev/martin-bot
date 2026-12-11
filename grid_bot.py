@@ -654,6 +654,7 @@ class GridBot:
         self.thread = None
         self.logs = deque(maxlen=400)
         self.last_error = ""
+        self.crashed = ""    # Grid 작업이 예기치 않게 멈췄을 때 이유 (다시 시작하면 지워짐)
         self.krw_short_until = 0
         self._warned = {}
         self.slots = {}
@@ -890,6 +891,7 @@ class GridBot:
             if errs:
                 return errs
             self.running = True
+            self.crashed = ""
             self._set_flag(True)
             self.thread = threading.Thread(target=self._loop, daemon=True)
             self.thread.start()
@@ -980,6 +982,7 @@ class GridBot:
     def _loop(self):
         ex = None
         minfo = {}
+        crash = ""
         try:
             ex = self.make_exchange()
             while self.running:
@@ -1019,19 +1022,41 @@ class GridBot:
                     if not self.running:
                         break
                     time.sleep(0.1)
+        except Exception as e:
+            crash = f"{type(e).__name__}: {e}"
+            traceback.print_exc()
         finally:
-            if ex is not None and not self.running:
-                self._retire(ex)
-                for s in list(self.slots.values()):
-                    try:
-                        s.cancel_all(ex)
-                    except Exception as e:
-                        s.log(f"⚠ 주문 취소 중 오류: {e} — 거래소 앱에서 미체결 주문을 확인하세요.", notify=True)
-            self.stopping = False
-            left = sum(len(s.open_cells()) for s in self.slots.values())
-            if not self.running:
+            if self.running:
+                self._crashed(crash or "알 수 없는 이유")
+            else:
+                if ex is not None:
+                    self._retire(ex)
+                    for s in list(self.slots.values()):
+                        try:
+                            s.cancel_all(ex)
+                        except Exception as e:
+                            s.log(f"⚠ 주문 취소 중 오류: {e} — 거래소 앱에서 미체결 주문을 확인하세요.", notify=True)
+                self.stopping = False
+                left = sum(len(s.open_cells()) for s in self.slots.values())
                 self.log("■ Grid 중지 완료" + (f" — ⚠ 취소 확인이 안 된 주문 {left}개" if left else
                                               " — 주문 취소 완료. 보유 코인은 그대로입니다."), notify=True)
+
+    def _crashed(self, why):
+        """사용자가 중지하지 않았는데 Grid 작업이 끝나버림 → 정지로 표시하고 텔레그램으로 알림.
+        걸어둔 주문은 거래소에 그대로 두고(취소하지 않음), 다시 시작하면 이어서 확인합니다.
+        실행 표시 파일도 남겨 두어 서버가 재시작되면 자동으로 이어서 실행됩니다."""
+        with self.lock:
+            self.running = False
+            self.stopping = False
+            self.crashed = f"{now()} — {why}"
+        self.log(f"⛔ Grid 작업이 예기치 않게 멈췄습니다 ({why}). 걸어둔 주문은 거래소에 그대로 있습니다. "
+                 "대시보드 Grid 탭에서 [시작]을 다시 눌러주세요.", notify=True)
+
+    def check_alive(self):
+        """실행 중인데 작업 스레드가 사라졌으면 멈춤으로 처리 (현황 조회 때마다 확인)"""
+        t = self.thread
+        if self.running and t is not None and not t.is_alive():
+            self._crashed("작업 스레드 종료")
 
     def clear(self, coin, action):
         """중지 상태에서 그리드 하나 정리 (coin = 그리드 이름 BTC, BTC-2 …). sell = 보유분 시장가 매도 후 격자 비우기 / forget = 기록만 비움(거래소 잔고는 그대로)"""
@@ -1056,6 +1081,7 @@ class GridBot:
 
     # ---------- 현황 ----------
     def status(self):
+        self.check_alive()
         with self.lock:
             coins = [self.slots[slot_id(c)].status() for c in self.cfg["coins"] if slot_id(c) in self.slots]
             # 전체 누적 = 지금 그리드 + 삭제 중인 그리드 + 삭제한 그리드(보관함)
@@ -1070,4 +1096,5 @@ class GridBot:
                    "budget": sum(c["total"]["budget"] for c in coins if c["enabled"])}
             return {"running": self.running, "stopping": self.stopping, "mode": self.cfg["mode"],
                     "exchange": self.cfg["exchange"], "coins": coins, "total": tot,
-                    "logs": list(self.logs)[:200], "last_error": self.last_error}
+                    "logs": list(self.logs)[:200], "last_error": self.last_error,
+                    "crashed": self.crashed}
