@@ -772,9 +772,9 @@ async function refresh() {
   $('#btnStart').disabled = s.running; $('#btnStop').disabled = !s.running;
   const budgetTxt = t.budget > 0 ? `한도 ${won(t.budget)} 중 ${(t.cost / t.budget * 100).toFixed(0)}%` : '한도 없음';
   H('#totals').innerHTML = [
-    ['총 투입금', won(t.cost), budgetTxt],
-    ['평가손익', `<span class="${cls(t.pnl)}">${signed(t.pnl)}</span>`, t.cost ? pct(t.pnl / t.cost * 100) : ''],
     ['누적 실현손익', `<span class="${cls(t.realized)}">${signed(t.realized)}</span>`, `${t.cycles}개 사이클 완료`],
+    ['지금 전량 매도 시 손익', `<span class="${cls(t.pnl)}">${signed(t.pnl)}</span>`, t.cost ? pct(t.pnl / t.cost * 100) : ''],
+    ['총 투입금', won(t.cost), budgetTxt],
     ['최악의 경우 필요 금액', won(t.max_need), '켜진 코인이 모두 최대 단계일 때'],
   ].map(([k, v, sub]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join('')
     + (s.last_error ? `<div class="card stat"><div class="k">최근 오류</div><div class="s neg">${esc(s.last_error)}</div></div>` : '');
@@ -1315,7 +1315,7 @@ async function gRefresh() {
   H('#gAlerts').innerHTML = s.last_error ? `<div class="alert bad">최근 오류: ${esc(s.last_error)}</div>` : '';
   H('#gTotals').innerHTML = [
     ['누적 실현 수익', `<span class="${cls(t.realized)}">${signed(t.realized)}</span>`, `왕복 ${t.round_trips}회 · 수수료 ${won(t.fees)}`],
-    ['보유 코인 평가손익', `<span class="${cls(t.unrealized)}">${signed(t.unrealized)}</span>`, `매수 금액 ${won(t.hold_cost)}`],
+    ['지금 전량 매도 시 손익', `<span class="${cls(t.unrealized)}">${signed(t.unrealized)}</span>`, `매수 금액 ${won(t.hold_cost)}`],
     ['매수 대기 주문', won(t.buy_orders_krw), '지정가로 걸어둔 원화 (실전에선 묶인 돈)'],
     ['총 예산', won(t.budget), `켜진 코인 ${s.coins.filter(c => c.enabled).length}개 합계`],
   ].map(([k, v, sub]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join('');
