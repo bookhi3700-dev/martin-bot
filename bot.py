@@ -1,5 +1,6 @@
 """자동매매 실행기 — 여러 코인을 한 루프에서 순서대로 관리"""
 import csv
+import html as _html
 import json
 import os
 import re
@@ -198,14 +199,21 @@ class Bot:
         except Exception:
             pass
 
-    def telegram_raw(self, text):
-        """머리말 없이 그대로 보냄 (일일 요약용). 보냈으면 True"""
+    def telegram_raw(self, text, html=False):
+        """머리말 없이 그대로 보냄 (일일 요약용). html=True면 <b>·<pre> 서식 사용. 보냈으면 True"""
         t, c = self.cfg.get("telegram_token"), self.cfg.get("telegram_chat_id")
         if not t or not c:
             return False
+        url = f"https://api.telegram.org/bot{t}/sendMessage"
         try:
-            r = requests.post(f"https://api.telegram.org/bot{t}/sendMessage",
-                              json={"chat_id": c, "text": text}, timeout=10)
+            body = {"chat_id": c, "text": text}
+            if html:
+                body["parse_mode"] = "HTML"
+            r = requests.post(url, json=body, timeout=10)
+            if not r.ok and html and r.status_code == 400:
+                # 서식 오류로 거절되면 태그를 빼고 글자만 다시 보냄
+                plain = _html.unescape(re.sub(r"<[^>]+>", "", text))
+                r = requests.post(url, json={"chat_id": c, "text": plain}, timeout=10)
             return r.ok
         except Exception:
             return False
