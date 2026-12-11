@@ -4,3 +4,5 @@ data/
 __pycache__/
 *.pyc
 grid_config.json
+.pytest_cache/
+__pycache__/

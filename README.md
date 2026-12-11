@@ -127,3 +127,23 @@ Martin과 같은 거래소에서 같은 코인을 쓰면 양쪽 설정 화면과
 - `grid_config.json` 그리드 설정 / `data/grid_state_*.json` 그리드 칸·주문 상태 / `data/grid_trades_*.csv` 그리드 체결 기록
 - `config.json` 설정(API 키 포함 — 다른 사람에게 보내지 마세요)
 - `data/trades_*.csv` 체결 기록 (엑셀로 열림)
+
+## 자동 테스트
+
+수정한 뒤 예전 기능이 깨지지 않았는지 확인하는 테스트가 `tests/` 폴더에 있습니다.
+실제 거래소·텔레그램에는 연결하지 않고(가짜 거래소, 네트워크 차단), 설정·기록 파일도 임시 폴더에만 씁니다.
+서버에서 돌아가는 프로그램은 이 폴더를 읽지 않으므로 매매에는 영향이 없습니다.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+| 파일 | 확인하는 것 |
+|---|---|
+| test_grid_basic.py | 매수 → 매도 왕복, 재시작 후 칸·주문 유지, 미리 걸어둘 매수 수 |
+| test_grid_resize.py | 실행 중 칸 추가·빼기, 보유 칸 보호, 취소 중 체결 시 되돌림 |
+| test_grid_delete.py | 실행 중 그리드 삭제, 보유 그리드 거부, 삭제 중 체결 시 되살림 |
+| test_archive.py | 그리드·Martin 코인 삭제 후에도 누적 실현손익 유지 |
+| test_strategy.py | 격자 계산, 칸 추가·빼기 계산, 원화 부족 오류 판별 |
+| test_backtest.py | Grid 백테스트 실행·손익 합계 |
