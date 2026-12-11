@@ -19,13 +19,14 @@ from flask import Flask, jsonify, request, send_from_directory, session, redirec
 from werkzeug.security import check_password_hash
 
 from bot import Bot
+from daily_report import DailyReport
 from backtest import fetch_candles, run_backtest, run_sweep, run_optimize
 from exchanges import exchange_class, ExchangeError, my_public_ip
 from grid_bot import GridBot
 from grid_backtest import run_grid_backtest, run_grid_sweep, run_gap_sweep, suggest_range
 from grid_strategy import validate as grid_validate, apply_range_mode
 
-VERSION = "1.9.16"
+VERSION = "1.9.17"
 BASE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 bot = Bot()
@@ -37,6 +38,7 @@ gbt_state = {"running": False, "progress": "", "result": None, "error": ""}
 DATA = os.path.join(BASE, "data")
 AUTH_PATH = os.path.join(DATA, "auth.json")
 os.makedirs(DATA, exist_ok=True)
+report = DailyReport(bot, grid, DATA)
 
 
 def _secret_key():
@@ -270,6 +272,16 @@ def reset():
 def resume_coin():
     errs = bot.resume_coin((request.get_json(force=True) or {}).get("coin", ""))
     return jsonify({"ok": not errs, "errors": errs})
+
+
+@app.post("/api/daily-summary/test")
+def daily_summary_test():
+    """저장된 텔레그램 설정으로 일일 요약을 지금 한 번 보내 봄 (예약 발송 기록은 건드리지 않음)"""
+    if not bot.cfg.get("telegram_token") or not bot.cfg.get("telegram_chat_id"):
+        return jsonify({"ok": False, "errors": ["텔레그램 토큰과 chat_id를 먼저 저장하세요."]})
+    if not bot.telegram_raw("[테스트] " + report.summary_text()):
+        return jsonify({"ok": False, "errors": ["텔레그램 전송 실패 — 토큰·chat_id를 확인하세요."]})
+    return jsonify({"ok": True})
 
 
 @app.post("/api/test-keys")
@@ -574,4 +586,5 @@ if __name__ == "__main__":
     print(f"\n  Martin Bot v{VERSION}\n  폴더: {BASE}\n  대시보드: http://127.0.0.1:{port}\n  이 창을 닫으면 봇도 종료됩니다.\n")
     bot.resume_if_needed()  # 서버 재부팅 등으로 꺼졌다 켜지면 이어서 실행
     grid.resume_if_needed()
+    report.start()          # 텔레그램 일일 요약·지난달 돌파 알림
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)

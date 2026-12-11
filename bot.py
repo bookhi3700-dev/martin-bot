@@ -2,6 +2,7 @@
 import csv
 import json
 import os
+import re
 import threading
 import time
 import traceback
@@ -79,6 +80,8 @@ def validate_config(cfg):
         errs.append("시세 확인 주기는 3초 이상이어야 합니다.")
     if cfg["total_budget"] < 0:
         errs.append("전체 투입 한도는 0 이상이어야 합니다 (0 = 제한 없음).")
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(cfg.get("daily_summary_time", ""))):
+        errs.append("일일 요약 보내는 시각은 08:00 처럼 입력하세요.")
     if cfg["total_limit_action"] not in ("hold", "stop_bot"):
         errs.append("전체 한도 도달 시 동작 값이 올바르지 않습니다.")
     if cfg["mode"] == "live" and (not cfg["access_key"] or not cfg["secret_key"]):
@@ -128,6 +131,8 @@ class Slot:
             self.paused = d.get("paused", "")
             if "monthly" not in self.stats:   # 예전 버전 상태 파일 → 남은 기록으로 월별 합계 채움
                 self.stats["monthly"] = monthly.from_history(self.stats.get("history"), "ended_at")
+            if "daily" not in self.stats:
+                self.stats["daily"] = monthly.daily_from_history(self.stats.get("history"), "ended_at")
 
     def save(self):
         tmp = self.path() + ".tmp"
@@ -192,6 +197,18 @@ class Bot:
                           json={"chat_id": c, "text": f"[Martin·{mode}] {msg}"}, timeout=5)
         except Exception:
             pass
+
+    def telegram_raw(self, text):
+        """머리말 없이 그대로 보냄 (일일 요약용). 보냈으면 True"""
+        t, c = self.cfg.get("telegram_token"), self.cfg.get("telegram_chat_id")
+        if not t or not c:
+            return False
+        try:
+            r = requests.post(f"https://api.telegram.org/bot{t}/sendMessage",
+                              json={"chat_id": c, "text": text}, timeout=10)
+            return r.ok
+        except Exception:
+            return False
 
     def total_cost(self):
         return sum(s.pos.cost for s in self.slots.values())
@@ -389,6 +406,7 @@ class Bot:
             with self.lock:
                 slot.start_wait_logged = False
                 apply_buy(slot.pos, fill["krw"], fill["volume"], fill["price"], now())
+                monthly.add_buy(slot.stats)
                 slot.save()
                 slot.log_trade("매수", act.reason, fill)
             self.log(f"🟢 {slot.coin} {act.reason}: {fill['krw']:,.0f}원 @ {fill['price']:,.2f} / "

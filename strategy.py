@@ -27,6 +27,9 @@ GLOBAL_DEFAULTS = {
     "slippage_pct": 0.1,          # 백테스트 슬리피지(%) — 시장가 주문이 불리하게 체결되는 정도
     "telegram_token": "",
     "telegram_chat_id": "",
+    "daily_summary_enabled": True,  # 매일 텔레그램 일일 요약 (Grid·Martin 합쳐서)
+    "daily_summary_time": "08:00",  # 보내는 시각 (서버/PC 시계 기준, 서버는 한국 시간)
+    "month_beat_alert": True,       # 이번 달 실현손익이 지난달을 처음 넘는 날 축하 알림
 }
 
 COIN_DEFAULTS = {

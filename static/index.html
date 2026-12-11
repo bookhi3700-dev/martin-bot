@@ -296,6 +296,10 @@ nav .grp.h{--c:var(--home)}
       <div class="row"><label>슬리피지 (%)</label><input id="g_slippage_pct" type="number" min="0" step="0.05"><div class="hint">백테스트용 — 시장가 주문이 원하는 가격보다 불리하게 체결되는 정도</div></div>
       <div class="row"><label>텔레그램 봇 토큰</label><input id="g_telegram_token" autocomplete="off" placeholder="선택 — 매수/매도/오류 알림"></div>
       <div class="row"><label>텔레그램 chat_id</label><input id="g_telegram_chat_id" autocomplete="off"></div>
+      <div class="row"><label>일일 요약</label><select id="g_daily_summary_enabled"><option value="true">켜짐 — 매일 텔레그램으로 보냄</option><option value="false">꺼짐</option></select><div class="hint">어제 실현손익·체결 횟수, 지금 전량 매도 시 손익, 이번 달 누적 vs 지난달 (Grid·Martin 함께). 거래소 조회를 더 하지 않습니다.</div></div>
+      <div class="row"><label>요약 보내는 시각</label><input id="g_daily_summary_time" type="time" step="60"></div>
+      <div class="row"><label>지난달 수익 돌파 알림</label><select id="g_month_beat_alert"><option value="true">켜짐 — 이번 달이 지난달을 처음 넘는 날 한 번</option><option value="false">꺼짐</option></select></div>
+      <div class="row"><span></span><div><button type="button" id="btnDailyTest">일일 요약 지금 보내보기</button> <span id="dailyTestRes" class="hint"></span></div></div>
       </div>
     </details>
 
@@ -609,10 +613,11 @@ function updateBudgetHint() {
 }
 $('#g_total_budget').addEventListener('input', updateBudgetHint);
 
+const M_GLOBAL_KEYS = ['mode', 'exchange', 'access_key', 'secret_key', 'total_budget', 'total_limit_action', 'check_interval_sec', 'fee_pct', 'slippage_pct', 'telegram_token', 'telegram_chat_id', 'daily_summary_enabled', 'daily_summary_time', 'month_beat_alert'];
 async function loadConfig() {
   cfg = await api('/api/config');
-  for (const k of ['mode', 'exchange', 'access_key', 'secret_key', 'total_budget', 'total_limit_action', 'check_interval_sec', 'fee_pct', 'slippage_pct', 'telegram_token', 'telegram_chat_id'])
-    $('#g_' + k).value = cfg[k] ?? '';
+  for (const k of M_GLOBAL_KEYS)
+    $('#g_' + k).value = String(cfg[k] ?? '');
   const box = $('#coinEditors'); box.innerHTML = '';
   cfg.coins.forEach((c, i) => box.appendChild(coinEditor(c, cfg.coins.length === 1)));
   $('#btCoin').innerHTML = cfg.coins.map(c => `<option>${esc(c.coin)}</option>`).join('');
@@ -630,7 +635,7 @@ $('#btnAddCoin').onclick = () => {
 };
 $('#btnSave').onclick = async () => {
   const body = {};
-  for (const k of ['mode', 'exchange', 'access_key', 'secret_key', 'total_budget', 'total_limit_action', 'check_interval_sec', 'fee_pct', 'slippage_pct', 'telegram_token', 'telegram_chat_id'])
+  for (const k of M_GLOBAL_KEYS)
     body[k] = $('#g_' + k).value;
   body.coins = [...document.querySelectorAll('#coinEditors .coinedit')].map(readCoin);
   if (body.mode === 'live' && cfg.mode !== 'live' && !confirm('실전 모드는 실제 돈으로 주문합니다. 계속할까요?')) return;
@@ -638,6 +643,11 @@ $('#btnSave').onclick = async () => {
   showErr($('#cfgErr'), r.errors);
   if (r.ok) { $('#cfgOk').textContent = '저장됨 ✓'; setTimeout(() => $('#cfgOk').textContent = '', 2500); await loadConfig(); refresh(); }
   else $('#cfgErr').scrollIntoView({behavior: 'smooth', block: 'center'});
+};
+$('#btnDailyTest').onclick = async () => {
+  $('#dailyTestRes').textContent = '보내는 중…';
+  const r = await api('/api/daily-summary/test', {});
+  $('#dailyTestRes').textContent = r.ok ? '보냈습니다 ✓ 텔레그램을 확인하세요. (저장된 설정 기준)' : '실패: ' + (r.errors || []).join(' ');
 };
 $('#btnTest').onclick = async () => {
   $('#testRes').textContent = '확인 중…';
@@ -1433,7 +1443,7 @@ document.querySelectorAll('details.fs').forEach(d => {
 });
 function mCommonSum() {
   const live = $('#g_mode').value === 'live', key = $('#g_access_key').value, tb = +$('#g_total_budget').value;
-  $('#mCommonSum').innerHTML = `<b class="${live ? 'neg' : ''}">${live ? '실전' : '모의투자'}</b> · ${EXN[$('#g_exchange').value]} · 수수료 ${$('#g_fee_pct').value}% · 확인 ${$('#g_check_interval_sec').value}초 · 전체 한도 ${tb > 0 ? won(tb) : '없음'} · API 키 ${key ? '등록' : '없음'} · 텔레그램 ${$('#g_telegram_chat_id').value ? '켜짐' : '꺼짐'}`;
+  $('#mCommonSum').innerHTML = `<b class="${live ? 'neg' : ''}">${live ? '실전' : '모의투자'}</b> · ${EXN[$('#g_exchange').value]} · 수수료 ${$('#g_fee_pct').value}% · 확인 ${$('#g_check_interval_sec').value}초 · 전체 한도 ${tb > 0 ? won(tb) : '없음'} · API 키 ${key ? '등록' : '없음'} · 텔레그램 ${$('#g_telegram_chat_id').value ? '켜짐' + ($('#g_daily_summary_enabled').value === 'true' ? ` (일일 요약 ${$('#g_daily_summary_time').value})` : '') : '꺼짐'}`;
 }
 function gCommonSum() {
   const live = $('#gc_mode').value === 'live';

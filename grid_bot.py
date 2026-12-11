@@ -213,6 +213,8 @@ class GridCoin:
                 s = st["stats"]
                 csv_m = monthly.from_grid_csv(os.path.join(DATA_DIR, f"grid_trades_{self.key}.csv"), s["realized"])
                 s["monthly"] = csv_m if csv_m is not None else monthly.from_history(s["history"], "at")
+            if "daily" not in d.get("stats", {}):
+                st["stats"]["daily"] = monthly.daily_from_history(st["stats"]["history"], "at")
         return st
 
     def reload(self):
@@ -509,6 +511,7 @@ class GridCoin:
             fee_krw = o["fee"] * o["avg"] if o["fee_coin"] else o["fee"]
             c.update(st="hold", cid="", ok=False, qty=c["qty"] + net, cost=c["cost"] + cost, at=now())
             st["fees"] += fee_krw
+            monthly.add_buy(st)
             self.log_trade("매수", c, o["avg"], net, cost, fee_krw)
             self.log(f"🟢 {c['i'] + 1}칸 매수 체결 {cost:,.0f}원 @ {o['avg']:,.2f} → {c['sell']:,.2f}에 매도 대기")
         else:
