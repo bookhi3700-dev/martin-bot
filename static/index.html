@@ -210,6 +210,33 @@ header .allbtn{background:linear-gradient(90deg,var(--martin),var(--grid));borde
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) button.primary, :root:not([data-theme="light"]) nav .grp button.act{color:#0f1318} }
 nav .grp.h{--c:var(--home)}
 @media (prefers-reduced-motion:reduce){ *{transition:none!important;scroll-behavior:auto!important} }
+/* ====== 휴대폰(좁은 화면) 전용 — PC 화면은 그대로 ====== */
+@media (max-width:600px){
+  /* 표가 넓어도 카드가 화면 밖으로 밀리지 않게 (가로 스크롤은 표 안에서만) */
+  .grid > *,.coins > *,.hcols > *,.mini > *{min-width:0}
+  /* 메뉴: 옆으로 숨지 않고 두 줄로 — Grid·Martin 이름표 보이기 */
+  nav{flex-wrap:wrap;overflow:visible;gap:6px;padding-top:10px}
+  nav .grp .gl{display:flex;padding:0 6px 0 6px}
+  nav .grp button{padding:6px 11px}
+  /* 요약 숫자 카드: 한 줄에 2개 */
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .stat{padding:10px 12px}
+  .stat .v{font-size:17px}
+  .stat .s{font-size:11.5px;line-height:1.45}
+  .card{padding:12px 13px}
+  .hbot .mini{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mini > div{padding:7px 9px}
+  .hbot table td,.hbot table th{padding:5px 3px;font-size:12.5px}
+  .hbot table td:first-child,.hbot table th:first-child{padding-left:6px}
+  table.gcells{font-size:12.5px}
+  .chartbox{height:240px!important}
+  /* 위쪽 머리말은 휴대폰에선 따라오지 않게 (화면 1/7을 가리던 것) */
+  header{padding:8px 16px;gap:6px;position:static}
+  .slidehead{top:0}
+  .coinedit > summary .ctag{white-space:nowrap}
+  header h1{font-size:16px}
+}
+@media (max-width:360px){ nav .grp .gl{display:none} .stat .v{font-size:15px} }
 </style>
 </head>
 <body>
@@ -1493,7 +1520,7 @@ function hRender() {
     const cells = c.cells, held = cells.filter(x => x.st === 'hold' || x.st === 'sell').length;
     const st = !c.enabled ? '꺼짐' : c.paused ? '<span class="neg">일시정지</span>' : g.crashed ? '<span class="neg">멈춤(오류)</span>' : !g.running ? '정지'
       : (cells.length && c.price && !c.total.in_range ? '<span style="color:var(--warn)">범위 밖</span>' : '실행 중');
-    return `<tr><td><b>${esc(c.coin)}</b></td><td>${st}</td><td>${cells.length ? `${held}/${cells.length}칸 보유` : '-'}</td>
+    return `<tr><td><b>${esc(c.sid || c.coin)}</b></td><td>${st}</td><td>${cells.length ? `${held}/${cells.length}칸 보유` : '-'}</td>
       <td class="${cls(c.total.unrealized)}">${c.total.hold_qty ? signed(c.total.unrealized) : '-'}</td><td class="${cls(c.stats.realized)}">${signed(c.stats.realized)} <small class="hint">${c.stats.round_trips}회</small></td></tr>`;
   }).join('');
   H('#hGrid').innerHTML = `<div class="hh"><h3>Grid</h3><span class="pill ${g.running ? 'gridp' : g.crashed ? 'warn' : ''}">${g.stopping ? '정지 중' : g.running ? '실행 중' : g.crashed ? '멈춤(오류)' : '정지'}</span>${mode(g.mode)}<span class="pill">${EXN[g.exchange] || ''}</span>
