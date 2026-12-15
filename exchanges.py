@@ -41,6 +41,12 @@ def my_public_ip():
 TIMEOUT = 10
 
 
+
+def is_krw_short(e):
+    """거래소 오류가 원화 잔고 부족인지 (업비트·빗썸 insufficient, 코인원 103 lack of balance 등)"""
+    t = str(e).lower()
+    return "잔고" in t or "부족" in t or "insufficient" in t or "lack of balance" in t
+
 class ExchangeError(Exception):
     pass
 

@@ -23,7 +23,8 @@ from datetime import datetime
 import requests
 
 import monthly
-from exchanges import (exchange_class, ExchangeError, OrderUnconfirmed, OrderNotFound, Paper, floor_step)
+from exchanges import (exchange_class, ExchangeError, OrderUnconfirmed, OrderNotFound, Paper, floor_step,
+                       is_krw_short)
 from grid_strategy import (GRID_GLOBAL_DEFAULTS, GRID_COIN_DEFAULTS, build_levels, new_cells, buy_window,
                            can_place_buy, validate, summary, conflict_with_martin, apply_range_mode,
                            extension_plan, resize_levels, removed_range, round_tick)
@@ -162,12 +163,6 @@ class PaperBook:
 
     def market_sell(self, market, volume):
         return self._market_paper.market_sell(market, volume)
-
-
-def is_krw_short(e):
-    """거래소 오류가 원화 잔고 부족인지 (업비트·빗썸 insufficient, 코인원 103 lack of balance 등)"""
-    t = str(e).lower()
-    return "잔고" in t or "부족" in t or "insufficient" in t or "lack of balance" in t
 
 
 class GridCoin:
@@ -447,8 +442,8 @@ class GridCoin:
                 self.save()
             if is_krw_short(e):
                 self.bot.krw_short_until = time.time() + 60
-                self.bot.warn_once("krw", f"⚠ 원화 잔고가 부족해 매수 주문을 더 걸지 못했습니다 ({e}). 1분 뒤 다시 시도합니다.",
-                                   notify=True)
+                self.bot.warn_once(f"krw:{self.sid}", f"⚠ {self.sid} {c['i'] + 1}칸 매수 실패(원화 잔고 부족) — 매수가 {c['buy']:,.2f}원, "
+                                          f"{str(e).replace('원화 잔고 부족: ', '')}. 1분 뒤 다시 시도합니다.", notify=True)
             else:
                 self.warn_once("buyerr", f"⚠ {c['i'] + 1}칸 매수 주문 실패: {e}", every=120, notify=True)
             return False

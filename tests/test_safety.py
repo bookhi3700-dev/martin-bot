@@ -80,3 +80,33 @@ def test_dead_thread_detected_by_status(fx):
     g.thread = Dead()
     st = g.status()
     assert not st["running"] and st["crashed"]
+
+
+def test_krw_short_message_names_grid_cell(fx):
+    """잔고 부족 알림에 어느 그리드의 몇 칸 매수가 실패했는지 표시"""
+    def short(*a, **k):
+        raise X.ExchangeError("원화 잔고 부족: 필요 100,000원 / 사용 가능 0원")
+    fx.limit_order = short
+    g = new_grid(fx, [{**BTC, "tag": "2"}])
+    Runner(g, fx).tick(1)
+    msgs = [m for m in g.logs if "잔고 부족" in m]
+    assert msgs and "BTC-2 " in msgs[0] and "칸 매수 실패" in msgs[0]
+
+
+def test_martin_krw_short_message_names_step(monkeypatch):
+    import bot as BM
+    b = BM.Bot()
+    sent = []
+    monkeypatch.setattr(b, "log", lambda msg, notify=False: sent.append(msg))
+
+    class Ex:
+        def market_buy(self, m, krw):
+            raise X.ExchangeError("원화 잔고 부족: 필요 5,000원 / 사용 가능 0원")
+    slot = BM.Slot(b, "BTC")
+    b.slots["BTC"] = slot
+    monkeypatch.setattr(b, "coin_cfg", lambda c: {**BM.GLOBAL_DEFAULTS, **BM.COIN_DEFAULTS, "coin_budget": 0,
+                                                    "start_price": 0, "auto_restart": True})
+    b.cfg["total_budget"] = 0
+    b._tick_coin(Ex(), slot, 1000.0)
+    b._tick_coin(Ex(), slot, 1000.0)          # 10분 안에는 다시 알리지 않음
+    assert len(sent) == 1 and "BTC 1단계 매수 실패(원화 잔고 부족)" in sent[0]

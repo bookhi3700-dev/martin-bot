@@ -13,7 +13,7 @@ from datetime import datetime
 import requests
 
 import monthly
-from exchanges import make_exchange, ExchangeError, OrderUnconfirmed
+from exchanges import make_exchange, ExchangeError, OrderUnconfirmed, is_krw_short
 from strategy import (GLOBAL_DEFAULTS, COIN_DEFAULTS, Position, Action, decide, apply_buy, close_position,
                       update_trailing, next_buy_trigger, take_profit_price, trailing_stop_price,
                       stop_loss_price, ladder, max_budget, step_amount, validate_coin, drop_for_step,
@@ -107,6 +107,7 @@ class Slot:
         self.paused = ""          # 사유가 있으면 일시정지 (미확인 주문 등)
         self.last_price = None
         self.budget_blocked = False
+        self.krw_warned_at = 0.0       # 잔고 부족 알림 마지막 시각 (반복 알림 방지)
         self.start_wait_logged = False
         self.load()
 
@@ -410,7 +411,17 @@ class Bot:
             slot.budget_blocked = False
 
         if act.kind == "buy":
-            fill = ex.market_buy(slot.market, act.amount_krw)
+            try:
+                fill = ex.market_buy(slot.market, act.amount_krw)
+            except ExchangeError as e:
+                if not is_krw_short(e):
+                    raise
+                if time.time() - slot.krw_warned_at >= 600:      # 같은 알림은 10분에 한 번
+                    slot.krw_warned_at = time.time()
+                    self.log(f"⚠ {slot.coin} {slot.pos.step + 1}단계 매수 실패(원화 잔고 부족) — "
+                             f"{act.amount_krw:,.0f}원, {str(e).replace('원화 잔고 부족: ', '')}. 다음 확인 때 다시 시도합니다.", notify=True)
+                return
+            slot.krw_warned_at = 0
             with self.lock:
                 slot.start_wait_logged = False
                 apply_buy(slot.pos, fill["krw"], fill["volume"], fill["price"], now())
