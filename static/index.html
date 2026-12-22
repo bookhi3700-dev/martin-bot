@@ -283,18 +283,17 @@ nav .grp.h{--c:var(--home)}
     </div>
     <h2 class="hchead">월별 실현 수익 <span class="spacer"></span><span id="hChartSum" class="hsum"></span><span class="seg" id="hRange"><button type="button" class="small act" data-r="12">최근 12개월</button><button type="button" class="small" data-r="all">전체</button></span></h2>
     <div class="card"><div class="chartbox" style="height:300px"><canvas id="hChart"></canvas></div></div>
-    <h2>일별 손익</h2>
-    <div class="card">
+    <h2>최근 완료된 매매</h2>
+    <div class="card tablewrap"><table id="hRecent"><thead><tr><th>시각</th><th>봇</th><th>코인</th><th>내용</th><th>매수</th><th>매도</th><th>수익</th></tr></thead><tbody></tbody></table></div>
+    <h2 class="hchead">일별 손익 <span class="spacer"></span><button type="button" class="small" id="btnDaily" aria-expanded="false" aria-controls="dailyCard">열기</button></h2>
+    <div class="card hidden" id="dailyCard">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <button class="small" id="btnDaily">최근 31일 보기</button>
         <a href="/api/daily-profit.csv?kind=total" download><button type="button" class="small">전체 기간 다운로드</button></a>
         <a href="/api/daily-profit.csv?kind=coin" download><button type="button" class="small">코인별 다운로드</button></a>
       </div>
-      <p class="hint" style="margin-bottom:0">엑셀로 열리는 CSV 파일입니다. 평가손익은 이 기능을 넣은 날부터 기록되어 그 전 날짜는 비어 있습니다. <b>실제 손익</b> = 확정손익 + 전날 대비 평가손익 변화. 직접 사고판 단타는 포함되지 않습니다.</p>
+      <p class="hint" style="margin-bottom:0">최근 31일입니다. 다운로드는 엑셀로 열리는 CSV 파일입니다. 평가손익은 이 기능을 넣은 날부터 기록되어 그 전 날짜는 비어 있습니다. <b>실제 손익</b> = 확정손익 + 전날 대비 평가손익 변화. 직접 사고판 단타는 포함되지 않습니다.</p>
       <div id="dailyBox"></div>
     </div>
-    <h2>최근 완료된 매매</h2>
-    <div class="card tablewrap"><table id="hRecent"><thead><tr><th>시각</th><th>봇</th><th>코인</th><th>내용</th><th>매수</th><th>매도</th><th>수익</th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section id="tab-dash" class="hidden">
@@ -1551,8 +1550,12 @@ function hRender() {
   hChartDraw(mt, gt);
 }
 
-// 일별 손익: 버튼을 누를 때만 불러옴
+// 일별 손익: 열기/닫기. 열 때마다 새로 불러옴
 $('#btnDaily').onclick = async () => {
+  const open = $('#dailyCard').classList.toggle('hidden') === false;
+  $('#btnDaily').textContent = open ? '닫기' : '열기';
+  $('#btnDaily').setAttribute('aria-expanded', open);
+  if (!open) return;
   const box = $('#dailyBox');
   box.innerHTML = '<p class="hint">불러오는 중…</p>';
   try {
