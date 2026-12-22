@@ -15,18 +15,19 @@ import time
 import webbrowser
 from datetime import timedelta
 
-from flask import Flask, jsonify, request, send_from_directory, session, redirect
+from flask import Flask, Response, jsonify, request, send_from_directory, session, redirect
 from werkzeug.security import check_password_hash
 
 from bot import Bot
 from daily_report import DailyReport
+from profit_log import ProfitLog
 from backtest import fetch_candles, run_backtest, run_sweep, run_optimize
 from exchanges import exchange_class, ExchangeError, my_public_ip
 from grid_bot import GridBot
 from grid_backtest import run_grid_backtest, run_grid_sweep, run_gap_sweep, suggest_range
 from grid_strategy import validate as grid_validate, apply_range_mode
 
-VERSION = "1.9.23"
+VERSION = "1.9.24"
 BASE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"))
 bot = Bot()
@@ -39,6 +40,7 @@ DATA = os.path.join(BASE, "data")
 AUTH_PATH = os.path.join(DATA, "auth.json")
 os.makedirs(DATA, exist_ok=True)
 report = DailyReport(bot, grid, DATA)
+profit = ProfitLog(bot, grid, DATA)
 
 
 def _secret_key():
@@ -131,6 +133,21 @@ def index():
 def status():
     return jsonify({**bot.status(), "auth": bool(password_hash()), "version": VERSION,
                     "commit": COMMIT, "can_update": can_update()})
+
+
+# ---------------- 일별 손익 ----------------
+@app.get("/api/daily-profit")
+def daily_profit():
+    r = profit.build()
+    return jsonify({"days": r["days"][-31:], "undated": r["undated"]})
+
+
+@app.get("/api/daily-profit.csv")
+def daily_profit_csv():
+    kind = "coin" if request.args.get("kind") == "coin" else "total"
+    name = f"martin-daily-{kind}-{time.strftime('%Y%m%d')}.csv"
+    return Response(profit.csv_text(kind), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 # ---------------- 대시보드에서 서버 업데이트 ----------------
@@ -587,4 +604,5 @@ if __name__ == "__main__":
     bot.resume_if_needed()  # 서버 재부팅 등으로 꺼졌다 켜지면 이어서 실행
     grid.resume_if_needed()
     report.start()          # 텔레그램 일일 요약·지난달 돌파 알림
+    profit.start()          # 일별 평가손익 기록
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
