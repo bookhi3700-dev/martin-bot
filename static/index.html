@@ -90,6 +90,8 @@ legend{color:var(--muted);font-size:12px;padding:0 6px}
 .coinedit .cdot{width:10px;height:10px;border-radius:50%;background:var(--cc);flex:none}
 .coinedit .ctag{font-size:15px}
 .logs{font:12px/1.6 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto;white-space:pre-wrap;color:var(--ink2)}
+.lcoin{display:inline-block;padding:0 7px;border-radius:999px;font-weight:700;line-height:1.4;white-space:nowrap;
+  color:color-mix(in srgb,var(--cc) 62%,var(--ink));background:color-mix(in srgb,var(--cc) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 45%,transparent)}
 .err{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);border-radius:8px;padding:8px 12px;margin:8px 0;display:none;white-space:pre-line}
 .note{background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:8px;padding:10px 12px;color:var(--ink2);font-size:13px}
 .hidden{display:none!important}
@@ -585,6 +587,24 @@ function coinColor(name) {
   let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return EXTRA_COLORS[h % EXTRA_COLORS.length];
 }
+// 매매 기록의 코인 배지 색 — 매수(초록)·매도(빨강) 동그라미와 헷갈리는 색은 쓰지 않음
+const LOG_COLORS = {BTC: '#f2901c', XRP: '#2f7df0', USDT: '#12a8a8', ETH: '#8b6cf0', SOL: '#c04fe0'};
+const LOG_EXTRA = ['#e0569f', '#a8803f', '#7488a3', '#b9a100', '#5b62d9'];
+function logColor(coin) {
+  if (LOG_COLORS[coin]) return LOG_COLORS[coin];
+  let h = 0; for (const ch of coin) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return LOG_EXTRA[h % LOG_EXTRA.length];
+}
+// "[시각] BTC-9 …" 또는 "[시각] 🟢 BTC …" 줄의 코인 이름을 배지로 (번호가 붙어도 같은 코인이면 같은 색)
+const LOG_LINE = /^(\[[^\]]*\] (?:[^\p{L}\p{N}\s]+ )?)([A-Z0-9]+)(-[\p{L}\p{N}]+)?(?=[\s:])/u;
+function logsHtml(lines, coins) {
+  const known = new Set([...Object.keys(LOG_COLORS), ...coins]);
+  return lines.map(l => {
+    const m = LOG_LINE.exec(l);
+    if (!m || !known.has(m[2])) return esc(l);
+    return `${esc(m[1])}<span class="lcoin" style="--cc:${logColor(m[2])}">${esc(m[2] + (m[3] || ''))}</span>${esc(l.slice(m[0].length))}`;
+  }).join('\n');
+}
 function coinEditor(c, open) {
   const d = document.createElement('details');
   d.className = 'coinedit'; d.dataset.coin = c.coin; if (open) d.open = true;
@@ -839,7 +859,7 @@ async function refresh() {
   H('#mHist tbody').innerHTML = hist.map(h => `<tr><td>${esc(h.ended_at).slice(5, 16)}</td><td>${esc(h.coin)}</td><td>${esc(h.reason)}</td><td>${h.steps}단계</td>
     <td>${h.avg_price ? num(h.avg_price) : '-'}</td><td>${h.sell_price ? num(h.sell_price) : '-'}</td><td>${won(h.cost)}</td>
     <td class="${cls(h.profit)}">${signed(h.profit)} (${h.profit_pct}%)</td></tr>`).join('') || '<tr><td colspan="8" class="hint">아직 없음</td></tr>';
-  H('#logs').textContent = s.logs.join('\n');
+  H('#logs').innerHTML = logsHtml(s.logs, s.coins.map(c => c.coin));
   hRender();
 }
 
@@ -1380,7 +1400,7 @@ async function gRefresh() {
   const hist = s.coins.flatMap(c => c.stats.history.map(h => ({...h, coin: c.sid}))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 15);
   H('#gHist tbody').innerHTML = hist.map(h => `<tr><td>${esc(h.at).slice(5, 16)}</td><td>${esc(h.coin)}</td><td>${esc(h.cell)}</td><td>${num(h.buy)}</td><td>${num(h.sell)}</td><td>${won(h.cost)}</td><td class="${cls(h.profit)}">${signed(h.profit)}</td></tr>`).join('')
     || '<tr><td colspan="7" class="hint">아직 없음</td></tr>';
-  H('#gLogs').textContent = s.logs.join('\n') || '아직 없음';
+  H('#gLogs').innerHTML = logsHtml(s.logs, s.coins.map(c => c.coin)) || '아직 없음';
 }
 
 let gChart, gBtSid = '';
