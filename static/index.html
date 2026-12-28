@@ -337,6 +337,8 @@ nav .grp.h{--c:var(--home)}
       <div class="row"><label>일일 요약</label><select id="g_daily_summary_enabled"><option value="true">켜짐 — 매일 텔레그램으로 보냄</option><option value="false">꺼짐</option></select><div class="hint">어제 실현손익·체결 횟수, 지금 전량 매도 시 손익, 이번 달 누적 vs 지난달 (Grid·Martin 함께). 거래소 조회를 더 하지 않습니다.</div></div>
       <div class="row"><label>요약 보내는 시각</label><input id="g_daily_summary_time" type="time" step="60"></div>
       <div class="row"><label>지난달 수익 돌파 알림</label><select id="g_month_beat_alert"><option value="true">켜짐 — 이번 달이 지난달을 처음 넘는 날 한 번</option><option value="false">꺼짐</option></select></div>
+      <div class="row"><label>원금 회수 알림</label><select id="g_recovery_alert"><option value="true">켜짐 — 회수율 100%·안전 목표를 달성하면 알림</option><option value="false">꺼짐</option></select><div class="hint">회수율 = 누적 확정수익 ÷ 깔린 돈(보유 코인 매입비용, Grid + Martin). 매일 일일 요약에도 표시됩니다.</div></div>
+      <div class="row"><label>안전 목표 (원)</label><input id="g_recovery_safe_krw" type="number" min="0" step="100000"><div class="hint">확정수익이 깔린 돈보다 이만큼 많아지면 한 번 더 알림</div></div>
       <div class="row"><span></span><div><button type="button" id="btnDailyTest">일일 요약 지금 보내보기</button> <span id="dailyTestRes" class="hint"></span></div></div>
       </div>
     </details>
@@ -669,7 +671,7 @@ function updateBudgetHint() {
 }
 $('#g_total_budget').addEventListener('input', updateBudgetHint);
 
-const M_GLOBAL_KEYS = ['mode', 'exchange', 'access_key', 'secret_key', 'total_budget', 'total_limit_action', 'check_interval_sec', 'fee_pct', 'slippage_pct', 'telegram_token', 'telegram_chat_id', 'daily_summary_enabled', 'daily_summary_time', 'month_beat_alert'];
+const M_GLOBAL_KEYS = ['mode', 'exchange', 'access_key', 'secret_key', 'total_budget', 'total_limit_action', 'check_interval_sec', 'fee_pct', 'slippage_pct', 'telegram_token', 'telegram_chat_id', 'daily_summary_enabled', 'daily_summary_time', 'month_beat_alert', 'recovery_alert', 'recovery_safe_krw'];
 async function loadConfig() {
   cfg = await api('/api/config');
   for (const k of M_GLOBAL_KEYS)
