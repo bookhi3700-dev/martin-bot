@@ -2,6 +2,7 @@
 
  - 매일 정한 시각(기본 08:00)에 한 번: 어제 실현손익·체결 횟수, 지금 전량 매도 시 손익, 이번 달 누적 vs 지난달
  - 이번 달 실현손익(Grid+Martin)이 지난달 합계를 처음 넘는 날 한 번: 축하 알림
+ - 원금 회수율(누적 확정수익 ÷ 깔린 돈)이 100%가 되거나 안전 목표를 넘으면: 축하 알림
 거래소 API는 부르지 않습니다. 봇이 이미 들고 있는 통계(stats["daily"], stats["monthly"])와 마지막 시세만 씁니다.
 보낸 날짜는 data/daily_report.json 에 적어 재시작해도 두 번 보내지 않습니다.
 """
@@ -18,6 +19,8 @@ import monthly
 
 CHECK_SEC = 30
 WEEKDAY = "월화수목금토일"
+REARM_PCT = 80      # 회수율이 이 아래로 내려갔다 와야 100% 알림을 다시 보냄 (100% 근처 반복 방지)
+REARM_DAYS = 7      # 같은 알림을 다시 보내기까지 최소 날짜
 
 
 def won(v):
@@ -32,7 +35,8 @@ class DailyReport:
     def __init__(self, bot, grid, data_dir):
         self.bot, self.grid = bot, grid
         self.path = os.path.join(data_dir, "daily_report.json")
-        self.state = {"last_sent": "", "beat_month": ""}
+        self.state = {"last_sent": "", "beat_month": "",
+                      "goal": {}, "safe": {}}   # {"on": 이미 알림, "at": 보낸 날짜}
         try:
             with open(self.path, encoding="utf-8") as f:
                 self.state.update(json.load(f))
@@ -67,6 +71,8 @@ class DailyReport:
         now = now or datetime.now()
         if cfg.get("month_beat_alert", True):
             self._check_beat(now)
+        if cfg.get("recovery_alert", True):
+            self._check_recovery(now)
         if not cfg.get("daily_summary_enabled", True):
             return
         today = now.strftime("%Y-%m-%d")
@@ -93,6 +99,88 @@ class DailyReport:
         if self.bot.telegram_raw(self.beat_text(now, cur, last), html=True):
             self.state["beat_month"] = this_key
             self._save()
+
+    # ---------- 원금 회수 ----------
+    def recovery(self, now, gs=None, ms=None):
+        """회수율 = 누적 확정수익 ÷ 깔린 돈(보유 코인 매입비용). 평가손익은 넣지 않음.
+        실전인 봇이 하나라도 있으면 모의투자 봇은 뺌. 수익도 보유도 없으면 None"""
+        gs, ms = gs or self.grid.status(), ms or self.bot.status()
+        bots = [(s, k) for s, k in ((gs, "hold_cost"), (ms, "cost")) if s["coins"] or s["total"]["realized"]]
+        live = [b for b in bots if b[0]["mode"] == "live"]
+        bots = live or bots
+        profit = sum(s["total"]["realized"] for s, _ in bots)
+        laid = sum(s["total"][k] for s, k in bots)
+        if not profit and laid <= 0:
+            return None
+        return {"profit": profit, "laid": laid, "spare": profit - laid,
+                "pct": profit / laid * 100 if laid > 0 else (100.0 if profit > 0 else 0.0),
+                "pace": self._pace([c["stats"] for s, _ in bots for c in s["coins"]], now)}
+
+    @staticmethod
+    def _pace(stats_list, now):
+        """최근 30일(기록이 짧으면 있는 날까지, 최소 7일) 확정수익을 월 단위로 → (날짜 수, 월 금액) 또는 None"""
+        today = now.strftime("%Y-%m-%d")
+        days = {d for st in stats_list for d in (st.get("daily") or {}) if d < today}
+        if not days:
+            return None
+        n = min(30, (now.date() - datetime.strptime(min(days), "%Y-%m-%d").date()).days)
+        if n < 7:
+            return None
+        keys = [(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(1, n + 1)]
+        return n, sum(monthly.day_total(k, *stats_list)["p"] for k in keys) / n * 30
+
+    def _check_recovery(self, now):
+        r = self.recovery(now)
+        if r is None:
+            return
+        safe = float(self.bot.cfg.get("recovery_safe_krw", 5000000))
+        goal, best = self.state["goal"], self.state["safe"]
+        changed = False
+        if goal.get("on") and r["pct"] < REARM_PCT:
+            goal["on"], changed = False, True
+        if best.get("on") and r["spare"] < 0:
+            best["on"], changed = False, True
+        if changed:
+            self._save()
+        if r["laid"] <= 0:      # 전부 팔려 깔린 돈이 없는 순간은 달성으로 치지 않음
+            return
+
+        def due(s):
+            return not s.get("on") and (not s.get("at") or
+                                        (now.date() - datetime.strptime(s["at"], "%Y-%m-%d").date()).days >= REARM_DAYS)
+        hit_safe = safe > 0 and r["spare"] >= safe and due(best)
+        if not hit_safe and not (r["pct"] >= 100 and due(goal)):
+            return
+        if self.bot.telegram_raw(self.recovery_text(r, safe, hit_safe), html=True):
+            done = {"on": True, "at": now.strftime("%Y-%m-%d")}
+            self.state["goal"] = dict(done)
+            if hit_safe:
+                self.state["safe"] = dict(done)
+            self._save()
+
+    @staticmethod
+    def recovery_text(r, safe, hit_safe=False):
+        title = ("🏆 <b>안전 목표 달성! 원금을 회수하고도 넉넉합니다</b>" if hit_safe
+                 else "🎉 <b>원금 회수 완료! 이제 번 돈으로만 굴러갑니다</b>")
+        lines = [title, "", bar(r["pct"]), recovery_table(r)]
+        if not hit_safe and safe > r["spare"]:
+            lines.append(f"다음 목표: 남는 수익 {man(safe)} (안전)")
+        lines.append("<i>Grid + Martin 합계 · 깔린 돈은 매입비용 기준</i>")
+        return "\n".join(lines)
+
+    def _recovery_lines(self, now, gs, ms):
+        r = self.recovery(now, gs, ms)
+        if r is None:
+            return []
+        safe = float(self.bot.cfg.get("recovery_safe_krw", 5000000))
+        state = ("🔵 회수 중" if r["spare"] < 0 else "🏆 안전" if safe > 0 and r["spare"] >= safe else "🟢 회수 완료")
+        lines = ["", f"<b>▪ 원금 회수</b>  {state}", bar(r["pct"]), recovery_table(r)]
+        if r["spare"] < 0 and r["pace"] and r["pace"][1] > 0:
+            n, pace = r["pace"]
+            left = -r["spare"] / pace
+            when = "1개월 안에 회수" if left <= 1 else f"약 {left:.0f}개월 남음" if left < 60 else "5년 넘게 남음"
+            lines.append(f"<i>최근 {n}일 속도(월 {man(pace)})면 {when}</i>")
+        return lines
 
     @staticmethod
     def beat_text(now, cur, last):
@@ -162,7 +250,10 @@ class DailyReport:
         if foot:
             lines.append(foot)
 
-        # 3) 지금 전량 매도 시
+        # 3) 원금 회수
+        lines += self._recovery_lines(now, gs, ms)
+
+        # 4) 지금 전량 매도 시
         rows = []
         for b in bots:
             if b["hold"] <= 0:
@@ -177,6 +268,19 @@ class DailyReport:
 def man(v):
     """보유 원금을 짧게: 1,234,567 → 123.5만"""
     return f"{v / 10000:,.1f}만" if v >= 10000 else f"{v:,.0f}원"
+
+
+def bar(pct):
+    """회수율 막대 10칸. 100%가 되기 전에는 꽉 차 보이지 않게 내림"""
+    n = max(0, min(10, int(pct // 10)))
+    return "🟩" * n + "⬜" * (10 - n) + f"  <b>{max(0, int(pct))}%</b>"
+
+
+def recovery_table(r):
+    rows = [("확정수익", man(r["profit"])), ("깔린 돈", man(r["laid"])), ("들어간 내 돈", man(max(0, -r["spare"])))]
+    if r["spare"] >= 0:
+        rows.append(("남는 수익", man(r["spare"])))
+    return table(rows)
 
 
 def _w(s):

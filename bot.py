@@ -81,6 +81,8 @@ def validate_config(cfg):
         errs.append("시세 확인 주기는 3초 이상이어야 합니다.")
     if cfg["total_budget"] < 0:
         errs.append("전체 투입 한도는 0 이상이어야 합니다 (0 = 제한 없음).")
+    if cfg.get("recovery_safe_krw", 0) < 0:
+        errs.append("원금 회수 안전 목표는 0 이상이어야 합니다.")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(cfg.get("daily_summary_time", ""))):
         errs.append("일일 요약 보내는 시각은 08:00 처럼 입력하세요.")
     if cfg["total_limit_action"] not in ("hold", "stop_bot"):
