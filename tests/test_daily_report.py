@@ -34,6 +34,7 @@ def test_summary_sections_and_numbers():
     assert t.startswith("📊 <b>일일 요약 · 12/10(목)</b>")
     assert "Martin 모의 ⏸중지" in t
     assert "+11,146원" in t                    # 어제 합계
+    assert "<b>▪ 12월 누적 실적</b>" in t
     assert "+182,800원" in t and "11월 전체" in t
     assert "91%" in t and "17,200원 남음" in t
     assert "시세 없음" in t                     # Martin 시세 없음
