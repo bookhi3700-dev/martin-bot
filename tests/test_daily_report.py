@@ -43,6 +43,15 @@ def test_summary_sections_and_numbers():
     assert "매입 123.5만" in t and "원금 123.5만" not in t
 
 
+def test_summary_beat_line_has_trophy_on_both_ends():
+    r = _report()
+    st = r.grid.status()
+    st["total"]["monthly"]["2026-12"] = 300000
+    r.grid.status = lambda: st
+    t = r.summary_text(datetime(2026, 12, 11, 8, 0))
+    assert "🏆 11월 기록 돌파! <b>+130,500원</b> 초과 🏆" in t.split("\n")
+
+
 def test_table_right_aligns_values_with_korean_labels():
     block = D.table([("Grid", "+1원"), ("11월 전체", "+200,000원")])
     a, b = block[len("<pre>"):-len("</pre>")].split("\n")
