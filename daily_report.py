@@ -246,7 +246,7 @@ class DailyReport:
                 foot = f"🏆 {lm}월 기록 돌파! <b>{won(cur - last)}</b> 초과"
             elif last > 0:
                 foot = f"🎯 {lm}월 대비 <b>{cur / last * 100:.0f}%</b> · {last - cur:,.0f}원 남음"
-        lines += ["", f"<b>▪ {now.month}월 누적</b>", table(rows)]
+        lines += ["", f"<b>▪ {now.month}월 누적 실적</b>", table(rows)]
         if foot:
             lines.append(foot)
 
