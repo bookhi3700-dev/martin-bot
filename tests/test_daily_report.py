@@ -37,7 +37,9 @@ def test_summary_sections_and_numbers():
     assert "+182,800원" in t and "11월 전체" in t
     assert "91%" in t and "17,200원 남음" in t
     assert "시세 없음" in t                     # Martin 시세 없음
-    assert t.count("<pre>") == t.count("</pre>") == 4
+    assert t.count("<pre>") == t.count("</pre>") == 3
+    assert t.count("<blockquote>") == t.count("</blockquote>") == 1
+    assert "매입 123.5만" in t and "원금 123.5만" not in t
 
 
 def test_table_right_aligns_values_with_korean_labels():
@@ -83,6 +85,14 @@ def test_recovery_adds_grid_and_martin(tmp_path):
     assert (r["laid"], r["profit"], r["spare"], int(r["pct"])) == (8000000, 5040000, -2960000, 63)
 
 
+def test_recovery_block_labels():
+    base = {"profit": 801000, "laid": 14251000, "spare": -13450000}
+    assert D.recovery_table(base) == ("<blockquote>확정수익 <b>80.1만</b>\n코인 매입금 <b>1,425.1만</b>\n"
+                                      "실제 투자금 <b>1,345.0만</b></blockquote>")
+    done = D.recovery_table({"profit": 200000, "laid": 100000, "spare": 100000})
+    assert "실제 투자금 <b>0원</b>" in done and "남는 수익 <b>10.0만</b>" in done
+
+
 def test_recovery_ignores_paper_bot_when_other_is_live(tmp_path):
     r = _rec(tmp_path, 1000000, 500000, 9000000, 9000000, mode="paper")[0].recovery(NOW)
     assert (r["laid"], r["profit"]) == (1000000, 500000)
@@ -126,7 +136,7 @@ def test_safe_goal_and_skips(tmp_path):
     rep.check(NOW)
     assert len(martin.sent) == 1 and "안전 목표 달성" in martin.sent[0]      # 100% 알림과 겹쳐 두 번 오지 않음
     (tmp_path / "x").mkdir()
-    rep, grid, martin = _rec(tmp_path / "x", 0, 12000000)                   # 깔린 돈 0원이면 알리지 않음
+    rep, grid, martin = _rec(tmp_path / "x", 0, 12000000)                   # 코인 매입금 0원이면 알리지 않음
     rep.check(NOW)
     assert not martin.sent
 

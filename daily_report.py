@@ -2,7 +2,7 @@
 
  - 매일 정한 시각(기본 08:00)에 한 번: 어제 실현손익·체결 횟수, 지금 전량 매도 시 손익, 이번 달 누적 vs 지난달
  - 이번 달 실현손익(Grid+Martin)이 지난달 합계를 처음 넘는 날 한 번: 축하 알림
- - 원금 회수율(누적 확정수익 ÷ 깔린 돈)이 100%가 되거나 안전 목표를 넘으면: 축하 알림
+ - 원금 회수율(누적 확정수익 ÷ 코인 매입금)이 100%가 되거나 안전 목표를 넘으면: 축하 알림
 거래소 API는 부르지 않습니다. 봇이 이미 들고 있는 통계(stats["daily"], stats["monthly"])와 마지막 시세만 씁니다.
 보낸 날짜는 data/daily_report.json 에 적어 재시작해도 두 번 보내지 않습니다.
 """
@@ -102,7 +102,7 @@ class DailyReport:
 
     # ---------- 원금 회수 ----------
     def recovery(self, now, gs=None, ms=None):
-        """회수율 = 누적 확정수익 ÷ 깔린 돈(보유 코인 매입비용). 평가손익은 넣지 않음.
+        """회수율 = 누적 확정수익 ÷ 코인 매입금(지금 들고 있는 코인을 산 금액). 평가손익은 넣지 않음.
         실전인 봇이 하나라도 있으면 모의투자 봇은 뺌. 수익도 보유도 없으면 None"""
         gs, ms = gs or self.grid.status(), ms or self.bot.status()
         bots = [(s, k) for s, k in ((gs, "hold_cost"), (ms, "cost")) if s["coins"] or s["total"]["realized"]]
@@ -142,7 +142,7 @@ class DailyReport:
             best["on"], changed = False, True
         if changed:
             self._save()
-        if r["laid"] <= 0:      # 전부 팔려 깔린 돈이 없는 순간은 달성으로 치지 않음
+        if r["laid"] <= 0:      # 전부 팔려 들고 있는 코인이 없는 순간은 달성으로 치지 않음
             return
 
         def due(s):
@@ -165,7 +165,7 @@ class DailyReport:
         lines = [title, "", bar(r["pct"]), recovery_table(r)]
         if not hit_safe and safe > r["spare"]:
             lines.append(f"다음 목표: 남는 수익 {man(safe)} (안전)")
-        lines.append("<i>Grid + Martin 합계 · 깔린 돈은 매입비용 기준</i>")
+        lines.append("<i>Grid + Martin 합계 · 코인 매입금은 지금 들고 있는 코인 기준</i>")
         return "\n".join(lines)
 
     def _recovery_lines(self, now, gs, ms):
@@ -260,13 +260,13 @@ class DailyReport:
                 rows.append((b["name"], "보유 없음", ""))
             else:
                 rows.append((b["name"], won(b["unreal"]) if b["unreal"] is not None else "시세 없음",
-                             f"원금 {man(b['hold'])}"))
+                             f"매입 {man(b['hold'])}"))
         lines += ["", "<b>▪ 지금 전량 매도 시</b>", table(rows)]
         return "\n".join(lines)
 
 
 def man(v):
-    """보유 원금을 짧게: 1,234,567 → 123.5만"""
+    """큰 금액을 짧게: 1,234,567 → 123.5만"""
     return f"{v / 10000:,.1f}만" if v >= 10000 else f"{v:,.0f}원"
 
 
@@ -277,10 +277,11 @@ def bar(pct):
 
 
 def recovery_table(r):
-    rows = [("확정수익", man(r["profit"])), ("깔린 돈", man(r["laid"])), ("들어간 내 돈", man(max(0, -r["spare"])))]
+    """인용 상자로 보냄. <pre>로 보내면 텔레그램 앱이 JSON 코드로 잘못 알아보고 제목과 색을 붙임"""
+    rows = [("확정수익", man(r["profit"])), ("코인 매입금", man(r["laid"])), ("실제 투자금", man(max(0, -r["spare"])))]
     if r["spare"] >= 0:
         rows.append(("남는 수익", man(r["spare"])))
-    return table(rows)
+    return "<blockquote>" + "\n".join(f"{name} <b>{val}</b>" for name, val in rows) + "</blockquote>"
 
 
 def _w(s):
