@@ -30,8 +30,8 @@ GLOBAL_DEFAULTS = {
     "daily_summary_enabled": True,  # 매일 텔레그램 일일 요약 (Grid·Martin 합쳐서)
     "daily_summary_time": "08:00",  # 보내는 시각 (서버/PC 시계 기준, 서버는 한국 시간)
     "month_beat_alert": True,       # 이번 달 실현손익이 지난달을 처음 넘는 날 축하 알림
-    "recovery_alert": True,         # 원금 회수율(누적 확정수익 ÷ 깔린 돈) 100%·안전 목표 달성 알림
-    "recovery_safe_krw": 5000000,   # 안전 목표: 확정수익이 깔린 돈보다 이만큼(원) 더 많아지면 달성
+    "recovery_alert": True,         # 원금 회수율(누적 확정수익 ÷ 코인 매입금) 100%·안전 목표 달성 알림
+    "recovery_safe_krw": 5000000,   # 안전 목표: 확정수익이 코인 매입금보다 이만큼(원) 더 많아지면 달성
 }
 
 COIN_DEFAULTS = {
