@@ -90,6 +90,8 @@ legend{color:var(--muted);font-size:12px;padding:0 6px}
 .coinedit .cdot{width:10px;height:10px;border-radius:50%;background:var(--cc);flex:none}
 .coinedit .ctag{font-size:15px}
 .logs{font:12px/1.6 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto;white-space:pre-wrap;color:var(--ink2)}
+.lwarn{width:1.45em;height:1.33em;vertical-align:-.25em}
+@media (prefers-color-scheme: light){ .lwarn path:first-child{stroke:#c99700;stroke-width:1.6} }
 .lcoin{display:inline-block;padding:0 7px;border-radius:999px;font-weight:700;line-height:1.4;white-space:nowrap;
   color:color-mix(in srgb,var(--cc) 62%,var(--ink));background:color-mix(in srgb,var(--cc) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 45%,transparent)}
 .err{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);border-radius:8px;padding:8px 12px;margin:8px 0;display:none;white-space:pre-line}
@@ -599,13 +601,15 @@ function logColor(coin) {
 }
 // "[시각] BTC-9 …" 또는 "[시각] 🟢 BTC …" 줄의 코인 이름을 배지로 (번호가 붙어도 같은 코인이면 같은 색)
 const LOG_LINE = /^(\[[^\]]*\] (?:[^\p{L}\p{N}\s]+ )?)([A-Z0-9]+)(-[\p{L}\p{N}]+)?(?=[\s:])/u;
+// 경고(⚠)는 글자 대신 노란 세모 그림으로 — 기기 글꼴에 따라 얇은 회색 선으로 나와 묻히기 때문
+const LOG_WARN = '<svg class="lwarn" viewBox="0 0 24 22" role="img" aria-label="경고"><path d="M12 2 22.5 20.5H1.5Z" fill="#ffd21f" stroke="#ffd21f" stroke-width="2.6" stroke-linejoin="round"/><path d="M12 7.6v6.2" stroke="#1a1a1a" stroke-width="2.8" stroke-linecap="round"/><circle cx="12" cy="17.9" r="1.7" fill="#1a1a1a"/></svg>';
 function logsHtml(lines, coins) {
   const known = new Set([...Object.keys(LOG_COLORS), ...coins]);
   return lines.map(l => {
     const m = LOG_LINE.exec(l);
     if (!m || !known.has(m[2])) return esc(l);
     return `${esc(m[1])}<span class="lcoin" style="--cc:${logColor(m[2])}">${esc(m[2] + (m[3] || ''))}</span>${esc(l.slice(m[0].length))}`;
-  }).join('\n');
+  }).join('\n').replace(/⚠\uFE0F?/g, LOG_WARN);
 }
 function coinEditor(c, open) {
   const d = document.createElement('details');
